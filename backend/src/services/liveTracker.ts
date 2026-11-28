@@ -1,3 +1,5 @@
+import { harvestAllAtsJobs } from '../harvester/index.js';
+
 export interface EnrichedMetadata {
   eligible_batches?: number[];
   degree?: string;
@@ -276,15 +278,19 @@ export async function syncLiveListings(forceRefresh = false): Promise<LiveListin
     return cachedListings;
   }
 
-  console.log('[LiveTracker] Fetching fresh live tech postings across India...');
+  console.log('[LiveTracker] Fetching fresh live tech postings across direct ATS and canonical feeds...');
 
-  const [juspayListings, canonicalListings] = await Promise.all([
+  const [directAtsListings, juspayListings, canonicalListings] = await Promise.all([
+    harvestAllAtsJobs({ verifyLinks: false }).catch((err) => {
+      console.warn('[LiveTracker] Notice during direct ATS harvest:', err.message);
+      return [];
+    }),
     fetchDirectJuspayListings(),
     fetchCanonicalListings(),
   ]);
 
   // Combine and deduplicate by company + role title
-  const combined = [...juspayListings, ...canonicalListings];
+  const combined = [...directAtsListings, ...juspayListings, ...canonicalListings];
   const seenKeys = new Set<string>();
   const deduplicated: LiveListingItem[] = [];
 
