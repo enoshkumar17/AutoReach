@@ -10,6 +10,7 @@ import { HackathonsDirectory } from './components/HackathonsDirectory';
 import { StudentPrograms } from './components/StudentPrograms';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { AuthModal } from './components/AuthModal';
+import { AutoReachLogo } from './components/AutoReachLogo';
 import { apiGetCurrentUser, apiLogout } from './api';
 import type { CandidateProfile, Project, Application, EnvConfig, NotificationItem, AuthUser } from './types';
 import {
@@ -329,13 +330,13 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#f6f7f9] flex flex-col items-center justify-center font-sans">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-stone-900 text-amber-400 flex items-center justify-center font-bold text-sm shadow-md animate-pulse">
-            AR
+      <div className="min-h-screen bg-[#f6f7f9] flex flex-col items-center justify-center font-sans select-none">
+        <div className="flex flex-col items-center gap-4">
+          <div className="animate-pulse flex items-center justify-center">
+            <AutoReachLogo size="md" variant="full" />
           </div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-stone-500">
-            <Loader2 className="h-4 w-4 animate-spin text-stone-700" />
+          <div className="flex items-center gap-2.5 text-xs font-semibold text-stone-500 mt-1">
+            <Loader2 className="h-4 w-4 animate-spin text-amber-500" />
             <span>Loading AutoReach Workspace...</span>
           </div>
         </div>
