@@ -1,25 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Upload,
-  FileText,
   Send,
   CheckCircle2,
   AlertCircle,
-  FileCheck,
   RefreshCw,
   X,
-  Clipboard,
-  ArrowRight,
-  Eye,
-  ShieldCheck,
-  Layers,
-  Play,
-  Pause,
-  Trash2,
+  Copy,
   ExternalLink,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
+  Check,
+  Play,
+  Trash2,
 } from 'lucide-react';
 import type {
   CandidateProfile,
@@ -37,40 +27,27 @@ export interface PitchStyleOption {
   shortLabel: string;
   badge?: string;
   description: string;
-  icon: string;
-  isDefault?: boolean;
 }
 
 export const PITCH_STYLE_OPTIONS: PitchStyleOption[] = [
   {
     id: 'five-line-founder',
-    label: '5-Line Founder Formula',
-    shortLabel: '5-Line Founder',
-    badge: 'Default (High Conversion)',
-    description: 'Strictly 5 punchy lines (<60 words) with GitHub link for founders & CTOs.',
-    icon: '⚡',
-    isDefault: true,
-  },
-  {
-    id: 'proof-of-work',
-    label: 'Proof-of-Work Pitch',
-    shortLabel: 'Proof-of-Work',
-    description: 'Highlights live portfolio demo and engineering repository proof.',
-    icon: '🛠️',
+    label: 'Short and direct',
+    shortLabel: 'Short and direct',
+    badge: 'Recommended',
+    description: 'Strictly 5 punchy lines (<60 words) highlighting your strongest project.',
   },
   {
     id: 'short-casual',
-    label: 'Short & Casual (<65 words)',
-    shortLabel: 'Short (<65w)',
-    description: 'Ultra-brief coffee chat format for quick referral checks.',
-    icon: '☕',
+    label: 'Friendly',
+    shortLabel: 'Friendly',
+    description: 'Warm and conversational coffee-chat tone for fast referral checks.',
   },
   {
-    id: 'value-prop',
-    label: 'Technical Value-Add',
-    shortLabel: 'Value-Add',
-    description: 'Focuses on specific architectural contributions to their product.',
-    icon: '💡',
+    id: 'proof-of-work',
+    label: 'Formal',
+    shortLabel: 'Formal',
+    description: 'Polished technical pitch emphasizing repository proof and architectural skill.',
   },
 ];
 
@@ -88,7 +65,6 @@ interface NewOutreachProps {
 
 export const NewOutreach: React.FC<NewOutreachProps> = ({
   profile,
-  projects = [],
   onApplicationSent,
   onNavigateToSettings,
   hasGeminiKey,
@@ -97,59 +73,47 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
   prefilledRole,
   onClearPrefilled,
 }) => {
-  // Outreach mode: Single Post vs Batch List Scanner (LinkedIn / Spreadsheet list)
+  // Outreach mode: 'single' (One recruiter) vs 'batch' (Many at once)
   const [outreachMode, setOutreachMode] = useState<'single' | 'batch'>('single');
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(1);
+
+  // Style formula
   const [pitchStyle, setPitchStyle] = useState<PitchStyle>('five-line-founder');
-  const [isStyleDropdownOpen, setIsStyleDropdownOpen] = useState(false);
-  const styleDropdownRef = useRef<HTMLDivElement>(null);
   const [customInstructions, setCustomInstructions] = useState<string>(() => {
     return localStorage.getItem('autoreach_custom_instructions') || '';
   });
   const [showCustomizer, setShowCustomizer] = useState<boolean>(false);
-  const [extractStep, setExtractStep] = useState<string>('Analyzing post...');
+  const [tempInstructions, setTempInstructions] = useState<string>('');
 
-  // Input state
+  // Input states
   const [inputType, setInputType] = useState<'screenshot' | 'text'>('screenshot');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [pastedText, setPastedText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
+  const [extractStep, setExtractStep] = useState<string>('Analyzing post...');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-
-  // If prefilled company came from Hiring Radar
-  useEffect(() => {
-    if (prefilledCompany) {
-      setInputType('text');
-      setPastedText(`Company: ${prefilledCompany}\nRole: ${prefilledRole || 'Software Engineering Intern'}\nApplying directly to engineering team for open internship opportunities.`);
-      if (onClearPrefilled) {
-        onClearPrefilled();
-      }
-    }
-  }, [prefilledCompany, prefilledRole, onClearPrefilled]);
 
   // Single Draft state
   const [draft, setDraft] = useState<ExtractedOutreach | null>(null);
   const [sourceType, setSourceType] = useState<'SCREENSHOT' | 'TEXT'>('SCREENSHOT');
   const [attachResume, setAttachResume] = useState(true);
   const [isSending, setIsSending] = useState(false);
-  const [isSendingTest, setIsSendingTest] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
+  const [lastSentRecipient, setLastSentRecipient] = useState<string>('');
 
   // Batch Staging Queue state
   const [batchQueue, setBatchQueue] = useState<BatchItem[]>([]);
   const [batchConfidenceNotes, setBatchConfidenceNotes] = useState<string | null>(null);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
-  const [isBatchPaused, setIsBatchPaused] = useState(false);
-  const [currentBatchIdx, setCurrentBatchIdx] = useState<number | null>(null);
-  const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
 
-  // Refs for throttling interval control
   const stopBatchRef = useRef(false);
   const pauseBatchRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Safe Quota state (Daily 50 emails safety guard)
+  // Safe Quota state
   const [quotaInfo, setQuotaInfo] = useState<QuotaInfo | null>(null);
 
   const fetchQuotaInfo = async () => {
@@ -170,34 +134,28 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     fetchQuotaInfo();
   }, []);
 
-  // Click outside & Escape key to close pitch style MCQ dropdown
+  // If prefilled company came from Openings Feed / Radar
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        styleDropdownRef.current &&
-        !styleDropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsStyleDropdownOpen(false);
+    if (prefilledCompany) {
+      setInputType('text');
+      setPastedText(
+        `Company: ${prefilledCompany}\nRole: ${prefilledRole || 'Software Engineering Intern'}\nApplying directly to engineering team for open internship opportunities.`
+      );
+      if (onClearPrefilled) {
+        onClearPrefilled();
       }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsStyleDropdownOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, []);
+    }
+  }, [prefilledCompany, prefilledRole, onClearPrefilled]);
 
   // Global clipboard listener for Ctrl+V image pasting
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
+      // Don't intercept if user is typing in a textarea or text input
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text')) {
+        return;
+      }
+
       if (e.clipboardData && e.clipboardData.files.length > 0) {
         const file = e.clipboardData.files[0];
         if (file.type.startsWith('image/')) {
@@ -207,18 +165,26 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
           setPreviewUrl(URL.createObjectURL(file));
           setErrorMsg(null);
         }
+      } else if (e.clipboardData && e.clipboardData.getData('text')) {
+        const text = e.clipboardData.getData('text');
+        if (text && text.trim().length > 10 && currentStep === 1) {
+          setInputType('text');
+          setPastedText(text);
+          setErrorMsg(null);
+        }
       }
     };
 
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, []);
+  }, [currentStep]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
+      setInputType('screenshot');
       setErrorMsg(null);
     }
   };
@@ -230,6 +196,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
       if (file.type.startsWith('image/')) {
         setSelectedFile(file);
         setPreviewUrl(URL.createObjectURL(file));
+        setInputType('screenshot');
         setErrorMsg(null);
       } else {
         setErrorMsg('Please drop an image file (PNG, JPG, WebP).');
@@ -238,7 +205,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
   };
 
   // Extract Single or Batch
-  const handleExtractAndDraft = async () => {
+  const handleExtractAndDraft = async (overrideStyle?: PitchStyle) => {
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -262,11 +229,11 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
 
     const timer1 = setTimeout(() => {
       setExtractStep('Matching portfolio projects...');
-    }, 500);
+    }, 600);
 
     const timer2 = setTimeout(() => {
-      setExtractStep('Generating tailored pitch...');
-    }, 1200);
+      setExtractStep('Writing tailored email...');
+    }, 1400);
 
     try {
       const formData = new FormData();
@@ -275,7 +242,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
       } else {
         formData.append('text', pastedText);
       }
-      formData.append('pitchStyle', pitchStyle);
+      formData.append('pitchStyle', overrideStyle || pitchStyle);
       if (customInstructions.trim()) {
         formData.append('customInstructions', customInstructions.trim());
       }
@@ -290,7 +257,8 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
         if (!res.ok) throw new Error(data.error || 'Failed to extract information from post.');
 
         setDraft(data.data);
-        setSourceType(data.sourceType);
+        setSourceType(data.sourceType || (inputType === 'screenshot' ? 'SCREENSHOT' : 'TEXT'));
+        setCurrentStep(2);
       } else {
         // Batch Mode
         const res = await fetch('/api/extract/batch', {
@@ -336,15 +304,10 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     }
   };
 
-  // Toggle Project in Single Draft
-  const handleToggleProject = (projectTitle: string) => {
-    if (!draft) return;
-    const isCurrentlyMatched = draft.matchedProjects.includes(projectTitle);
-    const newMatched = isCurrentlyMatched
-      ? draft.matchedProjects.filter((p) => p !== projectTitle)
-      : [...draft.matchedProjects, projectTitle];
-
-    setDraft({ ...draft, matchedProjects: newMatched });
+  // Re-generate variation or switch style in Step 2
+  const handleRegenerateWithStyle = (newStyle: PitchStyle) => {
+    setPitchStyle(newStyle);
+    handleExtractAndDraft(newStyle);
   };
 
   const handleCopyPitch = () => {
@@ -389,7 +352,8 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
 
       if (res.ok) {
         const data = await res.json();
-        setSuccessMsg(`Opened Gmail compose tab! Logged application for ${draft.companyName} in your Applications pipeline.`);
+        setLastSentRecipient(draft.recipientEmail);
+        setCurrentStep(3);
         if (data.application) {
           onApplicationSent(data.application);
           fetchQuotaInfo();
@@ -398,19 +362,20 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     } catch (_) {}
   };
 
-  // Send Single Outreach
+  // Send Single Outreach Email
   const handleSendSingleEmail = async () => {
     if (!draft) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
     if (!draft.recipientEmail || !draft.recipientEmail.includes('@')) {
-      setErrorMsg('Recipient email is required. Please enter an email address or click one of the suggested aliases.');
+      setErrorMsg('Recipient email is required. Please type an email address or choose a suggested alias.');
       return;
     }
 
     if (!hasGmailConfig) {
-      setErrorMsg('Gmail credentials are not configured. Please set them in Settings.');
+      // If Gmail app credentials aren't configured, fall back gracefully to native Gmail Web compose
+      handleOpenInGmailWeb();
       return;
     }
 
@@ -437,16 +402,10 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to dispatch email.');
 
-      setSuccessMsg(`Application sent to ${draft.recipientEmail}! Logged in Applications pipeline.`);
+      setLastSentRecipient(draft.recipientEmail);
+      setCurrentStep(3);
       onApplicationSent(data.application);
       fetchQuotaInfo();
-
-      setTimeout(() => {
-        setDraft(null);
-        setSelectedFile(null);
-        setPreviewUrl(null);
-        setPastedText('');
-      }, 3500);
     } catch (err: any) {
       setErrorMsg(err.message || 'Error occurred while sending email.');
     } finally {
@@ -454,47 +413,18 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     }
   };
 
-  // Send Test to Myself
-  const handleSendTestToSelf = async () => {
-    if (!draft || !profile?.email) {
-      setErrorMsg('Candidate profile email is required to send a test copy.');
-      return;
-    }
-
-    setIsSendingTest(true);
+  const handleResetForNewEmail = () => {
+    setDraft(null);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setPastedText('');
+    setCurrentStep(1);
     setErrorMsg(null);
-
-    try {
-      const res = await fetch('/api/applications/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          companyName: `[PREVIEW TEST] ${draft.companyName}`,
-          recipientName: profile.fullName,
-          recipientEmail: profile.email,
-          role: draft.role,
-          jobType: draft.jobType,
-          emailSubject: `[TEST PREVIEW] ${draft.emailSubject}`,
-          emailBody: `--- THIS IS A TEST COPY OF YOUR OUTREACH PITCH ---\n\n${draft.emailBody}`,
-          matchedProjects: draft.matchedProjects,
-          sourceType,
-          attachResume,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to send test preview.');
-
-      setSuccessMsg(`Test preview sent to your email (${profile.email}). Check your inbox!`);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Error sending test email.');
-    } finally {
-      setIsSendingTest(false);
-    }
+    setSuccessMsg(null);
   };
 
   // -------------------------------------------------------------
-  // Batch Staging Queue Handlers
+  // Batch Queue Handlers
   // -------------------------------------------------------------
   const handleUpdateBatchItem = (id: string, updates: Partial<BatchItem>) => {
     setBatchQueue((prev) =>
@@ -506,7 +436,6 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     setBatchQueue((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Send Individual Item from Batch
   const handleSendSingleBatchItem = async (item: BatchItem) => {
     if (!item.recipientEmail || !item.recipientEmail.includes('@')) {
       alert(`Please enter a valid recipient email address for ${item.companyName} before sending.`);
@@ -546,7 +475,6 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     }
   };
 
-  // Staggered Safe Batch Dispatcher (25s interval to protect Gmail reputation)
   const startSafeBatchDispatch = async () => {
     if (!hasGmailConfig) {
       setErrorMsg('Gmail credentials are required to dispatch batch emails. Check Settings.');
@@ -561,12 +489,11 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     );
 
     if (pendingItems.length === 0) {
-      alert('Please provide a recipient email for at least one company in the queue (or click a suggested alias).');
+      alert('Please provide a recipient email for at least one company in the queue.');
       return;
     }
 
     setIsBatchRunning(true);
-    setIsBatchPaused(false);
 
     for (let i = 0; i < pendingItems.length; i++) {
       if (stopBatchRef.current) break;
@@ -578,10 +505,6 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
       if (stopBatchRef.current) break;
 
       const currentItem = pendingItems[i];
-      const itemIndexInQueue = batchQueue.findIndex((item) => item.id === currentItem.id);
-      setCurrentBatchIdx(itemIndexInQueue);
-
-      // Send the item
       handleUpdateBatchItem(currentItem.id, { status: 'SENDING' });
 
       try {
@@ -602,7 +525,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
         });
 
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed');
+        if (!res.ok) throw new Error(data.error || 'Batch item failed.');
 
         handleUpdateBatchItem(currentItem.id, { status: 'SENT' });
         onApplicationSent(data.application);
@@ -614,1061 +537,830 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
         });
       }
 
-      // If more items remain, wait 25 seconds with a live countdown to keep Gmail safe
+      // Safe pause between emails
       if (i < pendingItems.length - 1 && !stopBatchRef.current) {
-        for (let sec = 25; sec > 0; sec--) {
-          if (stopBatchRef.current) break;
-          while (pauseBatchRef.current) {
-            await new Promise((r) => setTimeout(r, 1000));
-            if (stopBatchRef.current) break;
-          }
-          setCountdownSeconds(sec);
-          await new Promise((r) => setTimeout(r, 1000));
-        }
-        setCountdownSeconds(null);
+        await new Promise((r) => setTimeout(r, 15000));
       }
     }
 
     setIsBatchRunning(false);
-    setCurrentBatchIdx(null);
-    setCountdownSeconds(null);
-    setSuccessMsg('Batch dispatch finished! View all in Applications pipeline.');
   };
 
-  const handlePauseBatch = () => {
-    pauseBatchRef.current = true;
-    setIsBatchPaused(true);
+  const handleOpenCustomizer = () => {
+    setTempInstructions(customInstructions);
+    setShowCustomizer(true);
   };
 
-  const handleResumeBatch = () => {
-    pauseBatchRef.current = false;
-    setIsBatchPaused(false);
+  const handleSaveCustomizer = () => {
+    setCustomInstructions(tempInstructions);
+    localStorage.setItem('autoreach_custom_instructions', tempInstructions);
+    setShowCustomizer(false);
   };
-
-  const handleCancelBatch = () => {
-    stopBatchRef.current = true;
-    setIsBatchRunning(false);
-    setIsBatchPaused(false);
-    setCurrentBatchIdx(null);
-    setCountdownSeconds(null);
-  };
-
-  // Deliverability helper for single draft
-  const wordCount = draft?.emailBody
-    ? draft.emailBody.trim().split(/\s+/).filter(Boolean).length
-    : 0;
 
   const activeStyleOption =
-    PITCH_STYLE_OPTIONS.find((opt) => opt.id === pitchStyle) || PITCH_STYLE_OPTIONS[0];
-
-  const batchSentCount = batchQueue.filter((item) => item.status === 'SENT').length;
-  const batchReadyCount = batchQueue.filter(
-    (item) => item.status === 'PENDING' && item.recipientEmail && item.recipientEmail.includes('@')
-  ).length;
-  const batchNeedsEmailCount = batchQueue.filter(
-    (item) => item.status === 'PENDING' && (!item.recipientEmail || !item.recipientEmail.includes('@'))
-  ).length;
+    PITCH_STYLE_OPTIONS.find((s) => s.id === pitchStyle) || PITCH_STYLE_OPTIONS[0];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-7 pb-24">
-      {/* Resume Upload Recommendation */}
-      {!profile?.hasResume && (
-        <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200/80 text-xs sm:text-sm text-amber-900 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="h-2 w-2 rounded-full bg-amber-600 shrink-0" />
-            <span>
-              <strong>Next Step:</strong> Upload your Resume PDF in the <strong>Profile</strong> tab. AutoReach will auto-extract your skills and projects with AI!
-            </span>
+    <div className="w-full max-w-[1100px] mx-auto py-6 px-4 sm:px-6 font-sans text-[#141210]">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#141210] m-0 mb-1.5">
+            Email a recruiter
+          </h1>
+          <div className="text-[#6A665C] text-sm sm:text-[15px]">
+            Paste a recruiter’s post. Get a ready-to-send email in about 10 seconds.
           </div>
-          <button
-            onClick={onNavigateToSettings}
-            className="text-amber-900 hover:text-amber-950 underline font-bold text-xs sm:text-sm cursor-pointer shrink-0"
+        </div>
+
+        <div className="text-left sm:text-right text-xs sm:text-[13px] text-[#6A665C] shrink-0">
+          Emails today: <b className="text-[#141210] font-semibold">{quotaInfo?.sentToday ?? 0}</b> of{' '}
+          {quotaInfo?.dailySafeLimit || 20}
+          <div className="text-[12px] text-[#8C887B]">20 a day keeps you out of spam</div>
+        </div>
+      </div>
+
+      {/* 3-Step Pill Bar */}
+      <div className="flex items-center gap-2.5 my-5 overflow-x-auto pb-1 scrollbar-none">
+        <button
+          type="button"
+          onClick={() => {
+            if (currentStep > 1) setCurrentStep(1);
+          }}
+          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition cursor-pointer ${
+            currentStep === 1
+              ? 'bg-[#141210] border-[#141210] text-white shadow-xs'
+              : 'bg-white border-[#E5E0D2] text-[#6A665C] hover:bg-[#F6F3EA]'
+          }`}
+        >
+          <b
+            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+              currentStep === 1 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
+            }`}
           >
-            Upload Resume
+            1
+          </b>
+          <span>Paste the post</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (draft) setCurrentStep(2);
+          }}
+          disabled={!draft}
+          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition ${
+            !draft ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          } ${
+            currentStep === 2
+              ? 'bg-[#141210] border-[#141210] text-white shadow-xs'
+              : 'bg-white border-[#E5E0D2] text-[#6A665C] hover:bg-[#F6F3EA]'
+          }`}
+        >
+          <b
+            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+              currentStep === 2 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
+            }`}
+          >
+            2
+          </b>
+          <span>Check your email</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={currentStep !== 3}
+          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition ${
+            currentStep !== 3 ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          } ${
+            currentStep === 3
+              ? 'bg-[#141210] border-[#141210] text-white shadow-xs'
+              : 'bg-white border-[#E5E0D2] text-[#6A665C]'
+          }`}
+        >
+          <b
+            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+              currentStep === 3 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
+            }`}
+          >
+            3
+          </b>
+          <span>Send</span>
+        </button>
+      </div>
+
+      {/* Error or Alert banner */}
+      {errorMsg && (
+        <div className="mb-5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl p-3.5 text-sm flex items-start gap-2.5">
+          <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+          <div className="flex-1 min-w-0">{errorMsg}</div>
+          <button
+            onClick={() => setErrorMsg(null)}
+            className="text-rose-500 hover:text-rose-700 cursor-pointer text-xs font-semibold"
+          >
+            Dismiss
           </button>
         </div>
       )}
 
-      {/* 🛡️ Safe Quota & Reputation Guard Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-white border border-stone-200/80 shadow-2xs text-xs">
-        <div className="flex items-center gap-2 text-stone-700">
-          <ShieldCheck
-            className={`h-4 w-4 ${
-              quotaInfo?.status === 'LIMIT_REACHED'
-                ? 'text-rose-500'
-                : quotaInfo?.status === 'NEAR_LIMIT'
-                ? 'text-amber-500'
-                : 'text-emerald-600'
-            }`}
-          />
-          <span className="font-semibold text-stone-900">Safe Outreach Quota:</span>
-          <span>
-            {quotaInfo ? (
-              <>
-                <strong
-                  className={
-                    quotaInfo.status === 'LIMIT_REACHED' ? 'text-rose-600 font-bold' : 'text-stone-900'
-                  }
-                >
-                  {quotaInfo.sentToday}
-                </strong>
-                <span className="text-stone-400"> / 50 sent today</span>
-                <span className="text-stone-500 ml-1.5 font-medium">
-                  ({quotaInfo.remainingSafe} remaining safe)
-                </span>
-              </>
-            ) : (
-              <span className="text-stone-400">Checking quota...</span>
-            )}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3 text-stone-400 text-[11px]">
-          <span className="flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Anti-Spam Throttler Active</span>
-          </span>
-          <span>•</span>
-          <span>Max 10–20/day recommended for startups</span>
-        </div>
-      </div>
-
-      {/* Mode Switcher: Single vs Batch Scanner (80% Clean SaaS Design) */}
-      <div className="bg-white border border-stone-200/90 rounded-2xl p-3 shadow-2xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+      {/* Success banner */}
+      {successMsg && (
+        <div className="mb-5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl p-3.5 text-sm flex items-start gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+          <div className="flex-1 min-w-0">{successMsg}</div>
           <button
-            onClick={() => setOutreachMode('single')}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap ${
-              outreachMode === 'single'
-                ? 'bg-stone-900 text-white shadow-xs'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
+            onClick={() => setSuccessMsg(null)}
+            className="text-emerald-600 hover:text-emerald-800 cursor-pointer text-xs font-semibold"
           >
-            <Send className="h-4 w-4" />
-            <span>Single Post Outreach</span>
-          </button>
-
-          <button
-            onClick={() => setOutreachMode('batch')}
-            className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer whitespace-nowrap ${
-              outreachMode === 'batch'
-                ? 'bg-stone-900 text-white shadow-xs'
-                : 'text-stone-600 hover:text-stone-900 hover:bg-stone-100'
-            }`}
-          >
-            <Layers className="h-4 w-4" />
-            <span>Batch Scanner</span>
-            <span className="hidden lg:inline text-stone-400 font-normal text-xs">(LinkedIn / Lists)</span>
+            Dismiss
           </button>
         </div>
+      )}
 
-        {/* Pitch Style MCQ Dropdown & AI Customizer Toggle */}
-        <div className="flex items-center flex-nowrap gap-2 justify-end text-xs font-medium shrink-0">
-          <div className="relative shrink-0" ref={styleDropdownRef}>
+      {/* ============================================================== */}
+      {/* STEP 1: PASTE THE POST                                         */}
+      {/* ============================================================== */}
+      {currentStep === 1 && (
+        <div className="space-y-4 animate-in fade-in duration-200">
+          {/* Sub-tabs: One recruiter vs Many at once */}
+          <div className="border-b border-[#ECE8DE] flex gap-6">
             <button
               type="button"
-              onClick={() => setIsStyleDropdownOpen(!isStyleDropdownOpen)}
-              className="inline-flex items-center flex-nowrap gap-2 px-3 py-2 rounded-xl border border-stone-200 bg-[#faf9f8] hover:bg-stone-100 text-stone-800 text-xs font-semibold transition cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
-              style={{ whiteSpace: 'nowrap' }}
-              title="Click to select pitch style formula (MCQ)"
+              onClick={() => setOutreachMode('single')}
+              className={`pb-2.5 pt-1 text-sm font-medium border-b-2 transition cursor-pointer ${
+                outreachMode === 'single'
+                  ? 'border-[#F5B400] text-[#141210] font-semibold'
+                  : 'border-transparent text-[#6A665C] hover:text-[#141210]'
+              }`}
             >
-              <span className="text-stone-400 font-normal hidden sm:inline" style={{ whiteSpace: 'nowrap' }}>Formula:</span>
-              <span className="font-bold text-stone-900 inline-flex items-center flex-nowrap gap-1.5 whitespace-nowrap shrink-0" style={{ whiteSpace: 'nowrap' }}>
-                <span className="shrink-0">{activeStyleOption.icon}</span>
-                <span className="whitespace-nowrap shrink-0" style={{ whiteSpace: 'nowrap' }}>{activeStyleOption.shortLabel}</span>
-              </span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 text-stone-500 transition-transform duration-150 shrink-0 ${
-                  isStyleDropdownOpen ? 'rotate-180' : ''
-                }`}
-              />
+              One recruiter
             </button>
+            <button
+              type="button"
+              onClick={() => setOutreachMode('batch')}
+              className={`pb-2.5 pt-1 text-sm font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+                outreachMode === 'batch'
+                  ? 'border-[#F5B400] text-[#141210] font-semibold'
+                  : 'border-transparent text-[#6A665C] hover:text-[#141210]'
+              }`}
+            >
+              <span>Many at once (LinkedIn list)</span>
+              {batchQueue.length > 0 && (
+                <span className="text-[11px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.2 rounded-full">
+                  {batchQueue.length}
+                </span>
+              )}
+            </button>
+          </div>
 
-            {/* MCQ Floating Selection Menu */}
-            {isStyleDropdownOpen && (
-              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white border border-stone-200/90 rounded-2xl shadow-xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-3 py-2 border-b border-stone-100 flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                    Choose Pitch Formula (MCQ)
-                  </span>
-                  <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                    Select 1 of 4
-                  </span>
-                </div>
+          {outreachMode === 'single' ? (
+            <>
+              {/* Dropzone Card */}
+              <div
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleDrop}
+                className="border-2 border-dashed border-[#E3C766] bg-[#FFFCF2] rounded-2xl min-h-[270px] p-6 flex flex-col items-center justify-center text-center gap-3 relative transition hover:border-[#D1B347]"
+              >
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileChange}
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                />
 
-                <div className="p-1 space-y-1">
-                  {PITCH_STYLE_OPTIONS.map((opt) => {
-                    const isSelected = pitchStyle === opt.id;
-                    return (
+                {previewUrl ? (
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="relative group">
+                      <img
+                        src={previewUrl}
+                        alt="Pasted job screenshot"
+                        className="max-h-48 max-w-full rounded-xl object-contain border border-[#E5E0D2] shadow-sm bg-white"
+                      />
                       <button
-                        key={opt.id}
                         type="button"
                         onClick={() => {
-                          setPitchStyle(opt.id);
-                          setIsStyleDropdownOpen(false);
+                          setSelectedFile(null);
+                          setPreviewUrl(null);
                         }}
-                        className={`w-full text-left p-2.5 rounded-xl transition cursor-pointer flex items-start gap-3 border ${
+                        className="absolute -top-2 -right-2 bg-[#141210] text-white p-1 rounded-full shadow-md hover:bg-rose-600 transition cursor-pointer"
+                        title="Remove image"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div className="text-xs text-[#6A665C] font-medium">
+                      Screenshot ready · {selectedFile?.name || 'pasted image'}
+                    </div>
+                  </div>
+                ) : inputType === 'text' && pastedText ? (
+                  <div className="w-full max-w-2xl flex flex-col items-stretch gap-2 text-left">
+                    <div className="flex items-center justify-between text-xs text-[#6A665C]">
+                      <span className="font-semibold text-[#141210]">Text of the recruiter post</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPastedText('');
+                          setInputType('screenshot');
+                        }}
+                        className="text-[#6A665C] hover:text-rose-600 cursor-pointer font-medium"
+                      >
+                        Clear text
+                      </button>
+                    </div>
+                    <textarea
+                      value={pastedText}
+                      onChange={(e) => setPastedText(e.target.value)}
+                      rows={6}
+                      placeholder="Paste post text here..."
+                      className="w-full p-3.5 text-sm rounded-xl border border-[#DDD8CA] bg-white focus:outline-none focus:ring-2 focus:ring-[#141210] text-[#141210] placeholder:text-stone-400 font-sans leading-relaxed"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <svg
+                      width="36"
+                      height="36"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#141210"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="6" y="4" width="12" height="17" rx="2" />
+                      <path d="M9 4V3h6v1M9 11h6M9 15h4" />
+                    </svg>
+
+                    <div className="text-lg font-semibold tracking-tight text-[#141210]">
+                      Paste a screenshot or the text of the post
+                    </div>
+
+                    <div className="text-sm text-[#6A665C]">
+                      Press{' '}
+                      <kbd className="font-semibold text-xs bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
+                        Ctrl
+                      </kbd>{' '}
+                      +{' '}
+                      <kbd className="font-semibold text-xs bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
+                        V
+                      </kbd>{' '}
+                      &nbsp;or&nbsp;{' '}
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-[#141210] font-semibold underline underline-offset-2 hover:text-amber-800 cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        upload an image
+                      </button>
+                      &nbsp;or&nbsp;{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setInputType('text');
+                          setPastedText(' ');
+                        }}
+                        className="text-[#141210] font-semibold underline underline-offset-2 hover:text-amber-800 cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        paste text
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Style Chips & Primary Action */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-sm text-[#6A665C] mr-1 font-medium">Style</span>
+                  {PITCH_STYLE_OPTIONS.map((styleOpt) => {
+                    const isSelected = pitchStyle === styleOpt.id;
+                    return (
+                      <button
+                        key={styleOpt.id}
+                        type="button"
+                        onClick={() => setPitchStyle(styleOpt.id)}
+                        className={`h-[34px] px-3.5 rounded-full border text-xs sm:text-[13px] font-medium transition cursor-pointer ${
                           isSelected
-                            ? 'bg-amber-50/80 border-amber-300 text-stone-900 shadow-2xs'
-                            : 'bg-white border-transparent hover:bg-stone-50 hover:border-stone-200 text-stone-700'
+                            ? 'bg-[#141210] border-[#141210] text-white font-semibold'
+                            : 'bg-white border-[#E5E0D2] text-[#5A564D] hover:bg-[#F6F3EA]'
                         }`}
                       >
-                        {/* MCQ Radio selection dot */}
-                        <div
-                          className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                            isSelected ? 'border-amber-500 bg-amber-400' : 'border-stone-300 bg-white'
-                          }`}
-                        >
-                          {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-stone-950" />}
-                        </div>
-
-                        <div className="flex-1 min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-bold text-xs text-stone-900">
-                              {opt.icon} {opt.label}
-                            </span>
-                            {opt.badge && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-200 text-amber-950">
-                                {opt.badge}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-stone-500 leading-snug">
-                            {opt.description}
-                          </p>
-                        </div>
+                        {styleOpt.shortLabel}
                       </button>
                     );
                   })}
-                </div>
-              </div>
-            )}
-          </div>
 
-          <button
-            onClick={() => setShowCustomizer(!showCustomizer)}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-              showCustomizer || customInstructions
-                ? 'bg-stone-900 text-amber-300 border-stone-900'
-                : 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-            <span>Train AI Preferences</span>
-          </button>
-        </div>
-      </div>
-
-      {/* AI Style & Training Customizer Panel */}
-      {showCustomizer && (
-        <div className="bg-white border border-amber-200 rounded-2xl p-5 shadow-xs space-y-3 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-amber-400 text-stone-950 flex items-center justify-center font-bold text-xs">
-                <Sparkles className="h-3.5 w-3.5" />
-              </div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-stone-900">
-                Train AI with Your Custom Modifications & Instructions
-              </h3>
-            </div>
-            <button
-              onClick={() => setShowCustomizer(false)}
-              className="text-stone-400 hover:text-stone-600 text-xs font-semibold cursor-pointer"
-            >
-              Close
-            </button>
-          </div>
-
-          <p className="text-xs text-stone-600 leading-relaxed">
-            Customize exactly how AutoReach AI writes your recruiter emails and pitches. Any modifications you add here are directly passed into the AI system prompt and saved for future pitches.
-          </p>
-
-          <textarea
-            rows={3}
-            value={customInstructions}
-            onChange={(e) => {
-              setCustomInstructions(e.target.value);
-              localStorage.setItem('autoreach_custom_instructions', e.target.value);
-            }}
-            placeholder="e.g., Keep pitch under 60 words. Always highlight my Webhook Delivery Engine project. Mention I am seeking a Jan–June 2027 6-month internship. Keep tone confident and humble without corporate buzzwords like 'passionate' or 'synergy'."
-            className="w-full p-3 rounded-xl border border-stone-200 bg-stone-50 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:bg-white font-sans leading-relaxed"
-          />
-
-          <div className="flex items-center justify-between text-[11px] text-stone-500 flex-wrap gap-2 pt-1 border-t border-stone-100">
-            <span>💡 Real-World Tip: Specifying exact word counts and your specific internship availability (e.g. Jan–Jun 6M) yields the highest response rates from recruiters.</span>
-            {customInstructions ? (
-              <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                ✓ Active ({customInstructions.length} characters saved)
-              </span>
-            ) : (
-              <span className="text-stone-400">No custom instructions set (using default formula)</span>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Main Outreach Input Card (Clean, Minimal SaaS Standard) */}
-      <div className="bg-white border border-stone-200/90 rounded-2xl p-6 sm:p-8 shadow-xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-100">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
-              {outreachMode === 'single'
-                ? 'Generate Single Outreach Pitch'
-                : 'Scan Multi-Company Hiring List'}
-            </h2>
-            <p className="text-xs text-stone-500 mt-1">
-              {outreachMode === 'single'
-                ? 'Paste recruiter announcement text or drop a screenshot. AutoReach extracts details and writes a tailored pitch.'
-                : 'Upload a screenshot of a hiring list (e.g. 40+ companies from LinkedIn) or paste text. AutoReach extracts every company into an Outbox Queue.'}
-            </p>
-          </div>
-
-          {/* Toggle pill */}
-          <div className="flex rounded-xl bg-stone-100 p-1 border border-stone-200/60 self-start sm:self-auto">
-            <button
-              onClick={() => setInputType('screenshot')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                inputType === 'screenshot'
-                  ? 'bg-white text-stone-900 shadow-2xs'
-                  : 'text-stone-500 hover:text-stone-900'
-              }`}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Screenshot
-            </button>
-            <button
-              onClick={() => setInputType('text')}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                inputType === 'text'
-                  ? 'bg-white text-stone-900 shadow-2xs'
-                  : 'text-stone-500 hover:text-stone-900'
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Pasted Text
-            </button>
-          </div>
-        </div>
-
-        {/* Input Area */}
-        {inputType === 'screenshot' ? (
-          <div
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={handleDrop}
-            className={`border-2 border-dashed rounded-2xl p-8 text-center transition flex flex-col items-center justify-center min-h-[190px] ${
-              previewUrl
-                ? 'border-stone-300 bg-white'
-                : 'border-stone-300 hover:border-amber-400 bg-stone-50/50 hover:bg-white'
-            }`}
-          >
-            {previewUrl ? (
-              <div className="space-y-4">
-                <img
-                  src={previewUrl}
-                  alt="Post preview"
-                  className="max-h-56 max-w-full rounded-lg border border-stone-200 object-contain mx-auto shadow-xs"
-                />
-                <div className="flex items-center justify-center gap-3">
-                  <span className="text-sm text-stone-700 font-medium">
-                    {selectedFile?.name || 'Pasted image'}
-                  </span>
                   <button
-                    onClick={() => {
-                      setSelectedFile(null);
-                      setPreviewUrl(null);
-                    }}
-                    className="text-sm text-stone-500 hover:text-rose-600 font-medium underline cursor-pointer"
+                    type="button"
+                    onClick={handleOpenCustomizer}
+                    className="text-xs sm:text-[13px] text-[#141210] font-medium hover:underline ml-1 cursor-pointer bg-transparent border-0"
                   >
-                    Remove
+                    Teach it your style {customInstructions.trim() ? '(configured)' : ''}
                   </button>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleExtractAndDraft()}
+                  disabled={isExtracting || (!selectedFile && !pastedText.trim())}
+                  className={`h-[46px] px-7 rounded-xl font-semibold text-sm sm:text-[15px] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs ${
+                    isExtracting || (!selectedFile && !pastedText.trim())
+                      ? 'bg-amber-300 text-[#141210]/50 cursor-not-allowed'
+                      : 'bg-[#F5B400] hover:bg-[#E5A700] text-[#141210]'
+                  }`}
+                >
+                  {isExtracting ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin text-[#141210]" />
+                      <span>{extractStep}</span>
+                    </>
+                  ) : (
+                    <span>Write my email</span>
+                  )}
+                </button>
               </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-center gap-2.5 text-sm sm:text-base text-stone-700 font-medium">
-                  <Clipboard className="h-4 w-4 text-stone-500" />
-                  <span>
-                    Press{' '}
-                    <kbd className="px-2 py-0.5 rounded bg-stone-100 text-stone-800 text-xs font-mono border border-stone-200 shadow-2xs">
-                      Ctrl + V
-                    </kbd>{' '}
-                    to paste screenshot
-                  </span>
-                </div>
-                <div className="text-sm text-stone-400">
-                  or{' '}
-                  <label className="cursor-pointer text-stone-800 hover:underline font-semibold">
-                    browse image file
-                    <input
-                      type="file"
-                      accept="image/png, image/jpeg, image/webp"
-                      className="hidden"
-                      onChange={handleFileChange}
-                    />
-                  </label>
-                </div>
-              </div>
-            )}
-          </div>
-        ) : (
-          <textarea
-            rows={6}
-            value={pastedText}
-            onChange={(e) => setPastedText(e.target.value)}
-            placeholder={
-              outreachMode === 'single'
-                ? 'Paste hiring tweet, LinkedIn post, or role description...'
-                : 'Paste list of companies (e.g. 1. Docker - https://docker.com 2. Upstart - https://upstart.com)...'
-            }
-            className="w-full rounded-xl bg-stone-50/70 border border-stone-200 p-4 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-amber-400 font-mono leading-relaxed"
-          />
-        )}
 
-        {/* Action Row */}
-        <div className="flex items-center justify-between pt-1 flex-wrap gap-3">
-          <span className="text-xs text-stone-500 font-medium">
-            ✦ AI Multimodal Vision • Aligned with {projects.length} portfolio projects
-          </span>
-
-          <button
-            onClick={handleExtractAndDraft}
-            disabled={isExtracting}
-            className="px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-amber-100 font-bold text-sm shadow-xs transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
-          >
-            {isExtracting ? (
-              <>
-                <RefreshCw className="h-4 w-4 animate-spin text-amber-400" />
-                <span>{outreachMode === 'single' ? extractStep : 'Scanning company list...'}</span>
-              </>
-            ) : (
-              <>
-                <span>
-                  {outreachMode === 'single'
-                    ? 'Generate Outreach Pitch'
-                    : 'Scan & Stage Companies'}
-                </span>
-                <ArrowRight className="h-4 w-4 text-amber-400" />
-              </>
-            )}
-          </button>
-        </div>
-
-        {errorMsg && (
-          <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center gap-2.5">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center gap-2.5">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{successMsg}</span>
-          </div>
-        )}
-      </div>
-
-      {/* SINGLE OUTREACH: Draft Review & Send */}
-      {outreachMode === 'single' && draft && (
-        <div className="bg-white border border-stone-200/80 rounded-xl p-6 sm:p-7 shadow-2xs space-y-5 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between border-b border-stone-100 pb-4">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">
-                Ready to Review
-              </span>
-              <span className="text-sm text-stone-600 font-medium">
-                {draft.recipientEmail ? (
-                  <span className="text-emerald-700">✓ Recruiter email extracted from post</span>
-                ) : (
-                  <span className="text-amber-700">⚠️ Recruiter email not found in post — please enter below</span>
-                )}
-              </span>
-            </div>
-
-            <button
-              onClick={() => setDraft(null)}
-              className="text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
-              title="Close"
-            >
-              <X className="h-4.5 w-4.5" />
-            </button>
-          </div>
-
-          {/* Extracted Details Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1.5">Company</label>
-              <input
-                type="text"
-                value={draft.companyName}
-                onChange={(e) => setDraft({ ...draft, companyName: e.target.value })}
-                className="w-full rounded-lg bg-[#faf9f6]/60 border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:border-stone-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1.5">Recipient Name</label>
-              <input
-                type="text"
-                value={draft.recipientName || ''}
-                placeholder="Optional"
-                onChange={(e) => setDraft({ ...draft, recipientName: e.target.value || null })}
-                className="w-full rounded-lg bg-[#faf9f6]/60 border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:border-stone-400"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-medium text-stone-600">
-                  Recipient Email <span className="text-rose-500">*</span>
-                </label>
-                {!draft.recipientEmail && (
-                  <span className="text-[11px] font-semibold text-amber-700">
-                    Required
-                  </span>
-                )}
-              </div>
-              <input
-                type="email"
-                value={draft.recipientEmail}
-                placeholder="Enter recruiter or team email..."
-                onChange={(e) => setDraft({ ...draft, recipientEmail: e.target.value })}
-                className={`w-full rounded-lg bg-[#faf9f6]/60 border px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:border-stone-400 font-mono ${
-                  !draft.recipientEmail
-                    ? 'border-amber-300 ring-1 ring-amber-200/50'
-                    : 'border-stone-200'
-                }`}
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-stone-600 mb-1.5">Target Role</label>
-              <input
-                type="text"
-                value={draft.role}
-                onChange={(e) => setDraft({ ...draft, role: e.target.value })}
-                className="w-full rounded-lg bg-[#faf9f6]/60 border border-stone-200 px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:border-stone-400"
-              />
-            </div>
-          </div>
-
-          {/* Quick-Select Recruiter Email Aliases */}
-          {draft.companyName && (
-            <div className="space-y-1.5 p-3 rounded-xl bg-stone-50/80 border border-stone-200/70">
-              <span className="text-xs font-medium text-stone-600 block">
-                Common company aliases (optional — click to use if you don't have a direct email):
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  `careers@${draft.companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-                  `recruiting@${draft.companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-                  `internships@${draft.companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-                  `jobs@${draft.companyName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
-                ].map((pattern) => (
+              {/* Notice Banner: No Resume */}
+              {!profile?.hasResume && (
+                <div className="mt-4 bg-[#FFF8E1] border border-[#F3E2A6] rounded-xl p-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="text-sm">
+                    <b className="font-semibold text-[#141210]">No resume yet.</b>{' '}
+                    <span className="text-[#6A665C]">
+                      Your emails will sound generic until it mentions your real projects.
+                    </span>
+                  </div>
                   <button
-                    key={pattern}
                     type="button"
-                    onClick={() => setDraft({ ...draft, recipientEmail: pattern })}
-                    className={`px-2.5 py-1 rounded-md text-xs font-mono transition cursor-pointer border ${
-                      draft.recipientEmail === pattern
-                        ? 'bg-stone-900 text-stone-50 border-stone-900 font-semibold'
-                        : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-100'
+                    onClick={onNavigateToSettings}
+                    className="h-9 px-4 rounded-lg bg-[#141210] border border-[#141210] text-white font-semibold text-xs sm:text-sm hover:bg-stone-800 transition cursor-pointer self-start sm:self-auto shrink-0"
+                  >
+                    Add resume
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            /* Many at once (LinkedIn / Spreadsheet list) */
+            <div className="space-y-4">
+              <div className="border border-[#ECE8DE] bg-white rounded-2xl p-5 shadow-xs space-y-4">
+                <div className="space-y-1">
+                  <div className="font-semibold text-base text-[#141210]">
+                    Batch Scanner for LinkedIn Posts &amp; Spreadsheets
+                  </div>
+                  <div className="text-xs text-[#6A665C]">
+                    Paste multiple recruiter posts, spreadsheet rows, or LinkedIn hiring posts. AutoReach will extract each company and queue personalized emails.
+                  </div>
+                </div>
+
+                <textarea
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  rows={6}
+                  placeholder={`Paste list of hiring posts or company names:\n\n1. Google - University Programs: Software Engineering Intern 2026/2027\n2. Stripe - Early Career: Backend Engineering Intern\n3. Razorpay - Tech Intern 2026`}
+                  className="w-full p-3.5 text-sm rounded-xl border border-[#DDD8CA] bg-[#FBFAF7] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#141210] text-[#141210] font-sans"
+                />
+
+                <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-[#6A665C] font-medium">Style:</span>
+                    {PITCH_STYLE_OPTIONS.map((styleOpt) => (
+                      <button
+                        key={styleOpt.id}
+                        type="button"
+                        onClick={() => setPitchStyle(styleOpt.id)}
+                        className={`h-7 px-3 rounded-full border text-xs font-medium transition cursor-pointer ${
+                          pitchStyle === styleOpt.id
+                            ? 'bg-[#141210] border-[#141210] text-white'
+                            : 'bg-white border-[#E5E0D2] text-[#5A564D]'
+                        }`}
+                      >
+                        {styleOpt.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleExtractAndDraft()}
+                    disabled={isExtracting || !pastedText.trim()}
+                    className={`h-10 px-5 rounded-xl font-semibold text-sm transition flex items-center gap-2 cursor-pointer ${
+                      isExtracting || !pastedText.trim()
+                        ? 'bg-amber-300 text-[#141210]/50 cursor-not-allowed'
+                        : 'bg-[#F5B400] hover:bg-[#E5A700] text-[#141210]'
                     }`}
                   >
-                    {pattern}
+                    {isExtracting ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Scanning list...</span>
+                      </>
+                    ) : (
+                      <span>Scan list &amp; queue emails</span>
+                    )}
                   </button>
-                ))}
+                </div>
               </div>
-            </div>
-          )}
 
-          {/* Dynamic Project Toggle Chips */}
-          {projects.length > 0 && (
-            <div className="space-y-2 pt-1">
-              <span className="text-xs font-medium text-stone-600 block">
-                Candidate Projects (Click to toggle inclusion):
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {projects.map((proj) => {
-                  const isSelected = draft.matchedProjects.includes(proj.title);
-                  return (
-                    <button
-                      key={proj.id}
-                      type="button"
-                      onClick={() => handleToggleProject(proj.title)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer border ${
-                        isSelected
-                          ? 'bg-stone-900 text-stone-50 border-stone-900'
-                          : 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200'
-                      }`}
-                    >
-                      {isSelected ? '✓ ' : '+ '}
-                      {proj.title}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+              {/* Batch Queue Table */}
+              {batchQueue.length > 0 && (
+                <div className="border border-[#ECE8DE] bg-white rounded-2xl overflow-hidden shadow-xs space-y-0">
+                  <div className="p-4 bg-[#FBFAF7] border-b border-[#ECE8DE] flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <div className="font-semibold text-sm text-[#141210]">
+                        Queued Recruiter Emails ({batchQueue.length})
+                      </div>
+                      <div className="text-xs text-[#6A665C]">{batchConfidenceNotes}</div>
+                    </div>
 
-          {/* Subject Line */}
-          <div>
-            <label className="block text-xs font-medium text-stone-600 mb-1.5">Subject</label>
-            <input
-              type="text"
-              value={draft.emailSubject}
-              onChange={(e) => setDraft({ ...draft, emailSubject: e.target.value })}
-              className="w-full rounded-lg bg-[#faf9f6]/60 border border-stone-200 px-3.5 py-2 text-sm text-stone-900 font-medium focus:outline-none focus:border-stone-400"
-            />
-          </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={startSafeBatchDispatch}
+                        disabled={isBatchRunning}
+                        className={`h-9 px-4 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                          isBatchRunning
+                            ? 'bg-amber-100 text-amber-900 cursor-not-allowed'
+                            : 'bg-[#141210] text-white hover:bg-stone-800'
+                        }`}
+                      >
+                        {isBatchRunning ? (
+                          <>
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                            <span>Dispatching batch...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>Start Safe Batch Dispatch</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBatchQueue([])}
+                        className="h-9 px-3 rounded-xl border border-[#DDD8CA] text-xs font-medium text-[#6A665C] hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                      >
+                        Clear queue
+                      </button>
+                    </div>
+                  </div>
 
-          {/* Email Body */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-medium text-stone-600">
-                Email Body (Multi-Paragraph Pitch with Resume & Signature)
-              </label>
-              <span className="text-xs text-stone-400">
-                {wordCount} words {wordCount >= 60 && wordCount <= 135 ? '(Optimal length)' : ''}
-              </span>
-            </div>
-            <textarea
-              rows={10}
-              value={draft.emailBody}
-              onChange={(e) => setDraft({ ...draft, emailBody: e.target.value })}
-              className="w-full rounded-xl bg-[#faf9f6]/40 border border-stone-200 p-4 text-sm sm:text-[15px] text-stone-900 focus:outline-none focus:border-stone-400 font-sans leading-relaxed"
-            />
-          </div>
-
-          {/* Deliverability & Spam Score Banner */}
-          <div className="flex items-center justify-between p-3 rounded-xl bg-stone-50 border border-stone-200/80 text-xs">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <span className="font-semibold text-stone-800">Deliverability Health:</span>
-              <span className="font-semibold text-emerald-700">
-                {wordCount >= 60 && wordCount <= 135 ? '98/100' : '88/100'}
-              </span>
-              <span className="text-stone-500">
-                {wordCount >= 60 && wordCount <= 135
-                  ? '• Structured paragraphs, clear resume mention & low-friction CTA'
-                  : '• Tip: Keep pitch concise (75–125 words)'}
-              </span>
-            </div>
-          </div>
-
-          {/* Bottom Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-stone-100">
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-2 cursor-pointer text-sm text-stone-700 font-medium">
-                <input
-                  type="checkbox"
-                  checked={attachResume}
-                  onChange={(e) => setAttachResume(e.target.checked)}
-                  className="rounded border-stone-300 text-stone-900 focus:ring-0 h-4 w-4"
-                />
-                <span>Attach Resume PDF</span>
-              </label>
-
-              {profile?.hasResume ? (
-                <span className="flex items-center gap-1.5 text-xs text-emerald-700 font-medium">
-                  <FileCheck className="h-3.5 w-3.5 text-emerald-600" />
-                  {profile.resumeFileName}
-                </span>
-              ) : (
-                <span className="text-xs text-amber-600 font-medium">
-                  (No resume uploaded)
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
-              <button
-                type="button"
-                onClick={handleCopyPitch}
-                title="Copy entire pitch and subject to clipboard"
-                className="px-3.5 py-2.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
-              >
-                {isCopied ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Clipboard className="h-3.5 w-3.5" />
-                    <span>Copy Pitch</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenInGmailWeb}
-                disabled={!draft.recipientEmail}
-                title="Open Gmail compose tab with pre-filled pitch and auto-log to tracker"
-                className="px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-stone-950 font-bold text-xs transition disabled:opacity-40 flex items-center gap-1.5 shadow-2xs cursor-pointer"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                <span>Open in Gmail</span>
-              </button>
-
-              {profile?.email && hasGmailConfig && (
-                <button
-                  type="button"
-                  onClick={handleSendTestToSelf}
-                  disabled={isSendingTest || isSending}
-                  title="Send a test copy to your own email to preview format"
-                  className="px-3.5 py-2.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold transition disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Eye className="h-3.5 w-3.5" />
-                  {isSendingTest ? 'Sending Test...' : 'Test to Myself'}
-                </button>
-              )}
-
-              {hasGmailConfig && (
-                <button
-                  type="button"
-                  onClick={handleSendSingleEmail}
-                  disabled={isSending || !draft.recipientEmail}
-                  title={!draft.recipientEmail ? 'Please provide recipient email first' : 'Dispatch via SMTP'}
-                  className="px-5 py-2.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs transition disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                >
-                  {isSending ? (
-                    <>
-                      <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      <Send className="h-3.5 w-3.5" />
-                      {!draft.recipientEmail ? 'Enter Email to Send' : 'Auto-Send (SMTP)'}
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* BATCH OUTREACH: Outbox Staging Queue */}
-      {outreachMode === 'batch' && batchQueue.length > 0 && (
-        <div className="bg-white border border-stone-200/80 rounded-xl p-5 sm:p-6 shadow-2xs space-y-5 animate-in fade-in duration-150">
-          {/* Header & Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
-            <div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h3 className="text-base sm:text-lg font-semibold text-stone-900">
-                  Outbox Staging Queue
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-200">
-                  {batchQueue.length} Companies
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                    batchReadyCount > 0
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-stone-50 text-stone-500 border-stone-200'
-                  }`}
-                >
-                  {batchReadyCount} Ready to Dispatch
-                </span>
-                {batchNeedsEmailCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                    {batchNeedsEmailCount} Need Email
-                  </span>
-                )}
-                {batchSentCount > 0 && (
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-stone-100 text-stone-800 border border-stone-200">
-                    {batchSentCount} Dispatched
-                  </span>
-                )}
-              </div>
-              <p className="text-xs sm:text-sm text-stone-500 mt-1">
-                {batchConfidenceNotes}
-              </p>
-            </div>
-
-            {/* Batch Dispatch Controls */}
-            <div className="flex items-center gap-2 shrink-0">
-              {isBatchRunning ? (
-                <>
-                  {isBatchPaused ? (
-                    <button
-                      onClick={handleResumeBatch}
-                      className="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-stone-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                      Resume
-                    </button>
-                  ) : (
-                    <button
-                      onClick={handlePauseBatch}
-                      className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-stone-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    >
-                      <Pause className="h-3.5 w-3.5" />
-                      Pause
-                    </button>
-                  )}
-                  <button
-                    onClick={handleCancelBatch}
-                    className="px-3.5 py-2 rounded-lg bg-stone-100 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer border border-stone-200"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                    Cancel
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={() => setBatchQueue([])}
-                    className="px-3 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 text-xs font-medium cursor-pointer"
-                  >
-                    Clear Queue
-                  </button>
-                  <button
-                    onClick={startSafeBatchDispatch}
-                    disabled={batchReadyCount === 0}
-                    title={batchReadyCount === 0 ? 'Please enter a recipient email for at least one company first' : 'Send all ready applications with 25s delays'}
-                    className="px-4 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-50 text-xs sm:text-sm font-semibold flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Send className="h-4 w-4" />
-                    <span>Dispatch Ready ({batchReadyCount})</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Running Batch Live Notification Bar */}
-          {isBatchRunning && (
-            <div className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-200/90 text-amber-900 text-xs sm:text-sm flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <RefreshCw className="h-4 w-4 animate-spin text-amber-700" />
-                <span className="font-semibold">
-                  {currentBatchIdx !== null &&
-                    `Sending ${currentBatchIdx + 1} of ${batchQueue.length} to ${
-                      batchQueue[currentBatchIdx]?.companyName
-                    }...`}
-                </span>
-                {countdownSeconds !== null && (
-                  <span className="text-amber-800">
-                    (Next dispatch in <strong className="font-mono">{countdownSeconds}s</strong> to protect Gmail)
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-amber-700 font-semibold">
-                {isBatchPaused ? 'PAUSED' : 'ACTIVE QUEUE'}
-              </span>
-            </div>
-          )}
-
-          {/* Staged Items List */}
-          <div className="space-y-4">
-            {batchQueue.map((item, idx) => {
-              const isExpanded = expandedItemId === item.id;
-              const isCurrent = currentBatchIdx === idx && isBatchRunning;
-              const hasEmail = Boolean(item.recipientEmail && item.recipientEmail.includes('@'));
-
-              return (
-                <div
-                  key={item.id}
-                  className={`rounded-xl border p-5 transition ${
-                    isCurrent
-                      ? 'border-amber-300 bg-amber-50/30 shadow-xs'
-                      : item.status === 'SENT'
-                      ? 'border-emerald-200/70 bg-emerald-50/20'
-                      : item.status === 'FAILED'
-                      ? 'border-rose-200 bg-rose-50/30'
-                      : 'border-stone-200/80 bg-white hover:border-stone-300'
-                  }`}
-                >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <span className="text-xs font-mono font-semibold text-stone-400 mt-1">
-                        #{idx + 1}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-stone-900 text-sm sm:text-base">
-                            {item.companyName}
-                          </span>
-                          <span className="text-xs px-2 py-0.5 rounded bg-stone-100 text-stone-700 border border-stone-200 font-medium">
-                            {item.role}
-                          </span>
-                          {item.url && (
-                            <a
-                              href={item.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-stone-400 hover:text-stone-700 text-xs flex items-center gap-0.5"
-                              title="Open company website/job link"
+                  <div className="divide-y divide-[#ECE8DE]">
+                    {batchQueue.map((item) => (
+                      <div key={item.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm">
+                        <div className="space-y-0.5 flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-[#141210]">{item.companyName}</span>
+                            <span className="text-xs text-[#6A665C]">· {item.role}</span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                item.status === 'SENT'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : item.status === 'SENDING'
+                                  ? 'bg-amber-100 text-amber-900 animate-pulse'
+                                  : item.status === 'FAILED'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-stone-100 text-stone-700'
+                              }`}
                             >
-                              <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                          {item.status === 'SENT' && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
-                              ✓ Dispatched
+                              {item.status}
                             </span>
-                          )}
-                          {item.status === 'SENDING' && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold flex items-center gap-1">
-                              <RefreshCw className="h-3 w-3 animate-spin" /> Sending
-                            </span>
-                          )}
-                          {item.status === 'FAILED' && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold">
-                              Failed: {item.errorMessage}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Recruiter Email Field */}
-                        <div className="flex items-center gap-2.5 mt-2.5 flex-wrap">
-                          <div className="relative">
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-[#6A665C]">
+                            <span>To:</span>
                             <input
                               type="email"
                               value={item.recipientEmail}
                               onChange={(e) =>
                                 handleUpdateBatchItem(item.id, { recipientEmail: e.target.value })
                               }
-                              placeholder="Enter recruiter email..."
-                              className={`text-xs sm:text-sm font-mono px-3 py-1.5 rounded-lg bg-[#faf9f6] border focus:outline-none focus:border-stone-400 w-64 ${
-                                !hasEmail
-                                  ? 'border-amber-300 ring-1 ring-amber-200/50'
-                                  : 'border-stone-200'
-                              }`}
+                              placeholder="recruiter@company.com"
+                              className="px-2 py-0.5 rounded border border-[#DDD8CA] bg-white text-xs text-[#141210] w-64 focus:outline-none focus:ring-1 focus:ring-[#141210]"
                             />
                           </div>
-
-                          {!hasEmail && (
-                            <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                              ⚠️ Email needed
-                            </span>
-                          )}
-
-                          {/* Quick Alias Pills */}
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-[11px] text-stone-400 font-medium">
-                              Aliases:
-                            </span>
-                            {item.emailPatterns.map((pat) => (
-                              <button
-                                key={pat}
-                                type="button"
-                                title={`Click to use ${pat}`}
-                                onClick={() =>
-                                  handleUpdateBatchItem(item.id, { recipientEmail: pat })
-                                }
-                                className={`text-[11px] px-2 py-0.5 rounded border font-mono transition cursor-pointer ${
-                                  item.recipientEmail === pat
-                                    ? 'bg-stone-900 text-stone-50 border-stone-900 font-semibold'
-                                    : 'bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100'
-                                }`}
-                              >
-                                {pat.split('@')[0]}@
-                              </button>
-                            ))}
-                          </div>
                         </div>
 
-                        {/* Matched project tags */}
-                        {item.matchedProjects.length > 0 && (
-                          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                            <span className="text-[11px] text-stone-400">Pitch project:</span>
-                            {item.matchedProjects.map((p) => (
-                              <span
-                                key={p}
-                                className="text-[11px] font-medium text-stone-700 bg-stone-100 px-2 py-0.5 rounded"
-                              >
-                                ★ {p}
-                              </span>
-                            ))}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedItemId(expandedItemId === item.id ? null : item.id)
+                            }
+                            className="px-2.5 py-1.5 rounded-lg border border-[#DDD8CA] text-xs font-medium text-[#5A564D] hover:bg-[#F6F3EA] cursor-pointer"
+                          >
+                            {expandedItemId === item.id ? 'Hide email' : 'Preview'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSendSingleBatchItem(item)}
+                            disabled={item.status === 'SENDING' || item.status === 'SENT'}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                              item.status === 'SENT'
+                                ? 'bg-emerald-50 text-emerald-700 cursor-not-allowed'
+                                : 'bg-[#F5B400] hover:bg-[#E5A700] text-[#141210]'
+                            }`}
+                          >
+                            {item.status === 'SENT' ? 'Sent' : 'Send'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBatchItem(item.id)}
+                            className="p-1.5 text-stone-400 hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {expandedItemId === item.id && (
+                          <div className="w-full mt-2 p-3 bg-[#FBFAF7] rounded-xl border border-[#ECE8DE] text-xs space-y-1.5">
+                            <div>
+                              <b className="text-[#141210]">Subject:</b> {item.emailSubject}
+                            </div>
+                            <div className="whitespace-pre-line text-[#5A564D]">{item.emailBody}</div>
                           </div>
                         )}
                       </div>
-                    </div>
-
-                    {/* Item Actions */}
-                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
-                      <button
-                        onClick={() =>
-                          setExpandedItemId(isExpanded ? null : item.id)
-                        }
-                        className="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-medium flex items-center gap-1 cursor-pointer"
-                      >
-                        {isExpanded ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" /> Hide Pitch
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3.5 w-3.5" /> Preview Pitch
-                          </>
-                        )}
-                      </button>
-
-                      <button
-                        onClick={() => handleSendSingleBatchItem(item)}
-                        disabled={item.status === 'SENT' || item.status === 'SENDING' || !hasEmail}
-                        title={!hasEmail ? 'Please provide recipient email first' : 'Send pitch now'}
-                        className="px-3.5 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-50 text-xs font-medium flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-30 disabled:cursor-not-allowed"
-                      >
-                        <Send className="h-3 w-3" />
-                        Send Now
-                      </button>
-
-                      <button
-                        onClick={() => handleDeleteBatchItem(item.id)}
-                        title="Remove from queue"
-                        className="p-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-stone-400 hover:text-rose-700 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    ))}
                   </div>
-
-                  {/* Expanded Pitch Preview */}
-                  {isExpanded && (
-                    <div className="mt-4 pt-3 border-t border-stone-100 space-y-3">
-                      <div>
-                        <label className="text-[11px] font-medium text-stone-500 block mb-1">
-                          Subject Line:
-                        </label>
-                        <input
-                          type="text"
-                          value={item.emailSubject}
-                          onChange={(e) =>
-                            handleUpdateBatchItem(item.id, { emailSubject: e.target.value })
-                          }
-                          className="w-full text-xs font-medium px-3 py-1.5 rounded bg-[#faf9f6] border border-stone-200 focus:outline-none focus:border-stone-400"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <label className="text-[11px] font-medium text-stone-500">
-                            Tailored Cold Email (Structured Multi-Paragraph Letter with Resume & Signature):
-                          </label>
-                          <span className="text-[11px] text-stone-400">
-                            Resume PDF attached on dispatch
-                          </span>
-                        </div>
-                        <textarea
-                          rows={10}
-                          value={item.emailBody}
-                          onChange={(e) =>
-                            handleUpdateBatchItem(item.id, { emailBody: e.target.value })
-                          }
-                          className="w-full text-xs sm:text-sm leading-relaxed p-3.5 rounded-xl bg-[#faf9f6] border border-stone-200 focus:outline-none focus:border-stone-400 font-sans"
-                        />
-                      </div>
-                    </div>
-                  )}
                 </div>
-              );
-            })}
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* STEP 2: CHECK YOUR EMAIL (2-COLUMN CLAUDE MOCK LAYOUT)         */}
+      {/* ============================================================== */}
+      {currentStep === 2 && draft && (
+        <div className="space-y-4 animate-in fade-in duration-200">
+          <div className="grid grid-cols-1 md:grid-cols-[300px_1fr] gap-5 items-start">
+            {/* Left Column: Found in the post */}
+            <div className="bg-white border border-[#ECE8DE] rounded-2xl p-5 shadow-xs space-y-3">
+              <div className="font-semibold text-sm text-[#141210] mb-3 pb-2 border-b border-[#F1EEE5]">
+                Found in the post
+              </div>
+
+              <div>
+                <div className="text-xs text-[#6A665C]">Company</div>
+                <div className="font-semibold text-[#141210] mt-0.5 text-sm">{draft.companyName}</div>
+              </div>
+
+              <div>
+                <div className="text-xs text-[#6A665C]">Role</div>
+                <div className="font-semibold text-[#141210] mt-0.5 text-sm">{draft.role}</div>
+              </div>
+
+              <div>
+                <div className="text-xs text-[#6A665C]">Send to</div>
+                <div className="font-semibold text-[#141210] mt-0.5 text-sm">
+                  {draft.recipientName || 'Recruiting Team'}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-xs text-[#6A665C]">Closes</div>
+                <div className="text-rose-600 font-semibold mt-0.5 text-sm">Closing soon</div>
+              </div>
+
+              {/* Resume attachment toggle */}
+              <div className="pt-2">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-[#141210] font-medium">
+                  <input
+                    type="checkbox"
+                    checked={attachResume}
+                    onChange={(e) => setAttachResume(e.target.checked)}
+                    className="rounded border-[#DDD8CA] text-amber-500 focus:ring-amber-500"
+                  />
+                  <span>Attach resume (PDF)</span>
+                </label>
+              </div>
+
+              <div className="mt-4 pt-3.5 border-t border-[#F1EEE5] text-xs text-[#6A665C]">
+                <span>Style: {activeStyleOption.label} &nbsp;·&nbsp; </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextStyle: PitchStyle =
+                      pitchStyle === 'five-line-founder'
+                        ? 'short-casual'
+                        : pitchStyle === 'short-casual'
+                        ? 'proof-of-work'
+                        : 'five-line-founder';
+                    handleRegenerateWithStyle(nextStyle);
+                  }}
+                  className="text-[#141210] font-semibold hover:underline cursor-pointer bg-transparent border-0 p-0"
+                >
+                  Change
+                </button>
+              </div>
+
+              {draft.matchedProjects && draft.matchedProjects.length > 0 && (
+                <div className="pt-2 text-xs text-[#6A665C]">
+                  <div className="text-[11px] font-semibold text-[#141210] mb-1">
+                    Projects referenced:
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {draft.matchedProjects.map((p, i) => (
+                      <span
+                        key={i}
+                        className="bg-stone-100 text-stone-700 px-2 py-0.5 rounded text-[11px]"
+                      >
+                        {p}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Clean Email Composer */}
+            <div className="bg-white border border-[#ECE8DE] rounded-2xl overflow-hidden shadow-xs">
+              {/* To Row */}
+              <div className="py-3 px-5 border-b border-[#F1EEE5] flex items-center gap-3">
+                <span className="text-[#6A665C] w-14 text-sm font-medium">To</span>
+                <div className="flex-1 min-w-0 flex items-center gap-2">
+                  <input
+                    type="email"
+                    value={draft.recipientEmail}
+                    onChange={(e) => setDraft({ ...draft, recipientEmail: e.target.value })}
+                    placeholder="e.g. recruiter@google.com or careers@startup.com"
+                    className="w-full text-sm font-medium text-[#141210] focus:outline-none placeholder:text-stone-400 bg-transparent"
+                  />
+                </div>
+              </div>
+
+              {/* Subject Row */}
+              <div className="py-3 px-5 border-b border-[#F1EEE5] flex items-center gap-3">
+                <span className="text-[#6A665C] w-14 text-sm font-medium">Subject</span>
+                <input
+                  type="text"
+                  value={draft.emailSubject}
+                  onChange={(e) => setDraft({ ...draft, emailSubject: e.target.value })}
+                  placeholder="Subject line..."
+                  className="w-full text-sm font-semibold text-[#141210] focus:outline-none placeholder:text-stone-400 bg-transparent"
+                />
+              </div>
+
+              {/* Email Body */}
+              <div className="p-5">
+                <textarea
+                  value={draft.emailBody}
+                  onChange={(e) => setDraft({ ...draft, emailBody: e.target.value })}
+                  rows={9}
+                  className="w-full text-[15px] leading-relaxed text-[#141210] focus:outline-none resize-y font-sans bg-transparent"
+                />
+              </div>
+
+              {/* Footer Actions */}
+              <div className="py-3.5 px-5 border-t border-[#F1EEE5] bg-[#FBFAF7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSendSingleEmail}
+                    disabled={isSending}
+                    className="h-[46px] px-7 rounded-xl bg-[#F5B400] hover:bg-[#E5A700] text-[#141210] font-semibold text-sm sm:text-[15px] transition flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  >
+                    {isSending ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin text-[#141210]" />
+                        <span>Sending...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4 text-[#141210]" />
+                        <span>Send email</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyPitch}
+                    className="h-[46px] px-5 rounded-xl border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#141210] font-semibold text-sm transition flex items-center gap-2 cursor-pointer"
+                  >
+                    {isCopied ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-600" />
+                        <span className="text-emerald-700">Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 text-[#5A564D]" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+
+                  {/* Open in native Gmail web tab */}
+                  <button
+                    type="button"
+                    onClick={handleOpenInGmailWeb}
+                    className="h-[46px] px-4 rounded-xl border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#5A564D] hover:text-[#141210] font-medium text-xs sm:text-sm transition flex items-center gap-1.5 cursor-pointer"
+                    title="Open in Gmail compose window"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open in Gmail</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleExtractAndDraft()}
+                  className="text-xs sm:text-[13px] text-[#6A665C] hover:text-[#141210] font-medium hover:underline cursor-pointer bg-transparent border-0 self-start sm:self-auto"
+                >
+                  Write a different version
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-xs text-[#6A665C] mt-2">
+            Edit anything above before sending. You can click on recipient, subject, or message text to customize.
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* STEP 3: SEND CONFIRMATION / SUCCESS                            */}
+      {/* ============================================================== */}
+      {currentStep === 3 && (
+        <div className="bg-white border border-[#ECE8DE] rounded-2xl p-8 sm:p-12 text-center max-w-lg mx-auto shadow-xs space-y-4 animate-in fade-in duration-200">
+          <div className="w-14 h-14 bg-emerald-100 rounded-full flex items-center justify-center mx-auto text-emerald-600">
+            <CheckCircle2 className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-1">
+            <h2 className="text-xl sm:text-2xl font-bold text-[#141210]">Email sent!</h2>
+            <p className="text-sm text-[#6A665C]">
+              Your outreach email was dispatched to <b className="text-[#141210]">{lastSentRecipient}</b> and logged into your Applications tracker.
+            </p>
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={handleResetForNewEmail}
+              className="h-11 px-6 rounded-xl bg-[#F5B400] hover:bg-[#E5A700] text-[#141210] font-semibold text-sm transition cursor-pointer shadow-xs w-full sm:w-auto"
+            >
+              Write another email
+            </button>
+            <button
+              type="button"
+              onClick={() => setCurrentStep(2)}
+              className="h-11 px-5 rounded-xl border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#5A564D] font-medium text-sm transition cursor-pointer w-full sm:w-auto"
+            >
+              Back to email
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Teach it your style Modal */}
+      {showCustomizer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 border border-[#ECE8DE] shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-lg text-[#141210]">Teach it your style</h3>
+              <button
+                type="button"
+                onClick={() => setShowCustomizer(false)}
+                className="text-stone-400 hover:text-stone-700 cursor-pointer p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#6A665C]">
+              Add instructions about your background, voice, or specific projects you want emphasized in every generated outreach email.
+            </p>
+
+            <textarea
+              value={tempInstructions}
+              onChange={(e) => setTempInstructions(e.target.value)}
+              rows={5}
+              placeholder="e.g. Always mention my experience building backend APIs in Go. Keep it friendly and concise. Mention I am available immediately for full-time internships."
+              className="w-full p-3 text-sm rounded-xl border border-[#DDD8CA] focus:outline-none focus:ring-2 focus:ring-[#141210] text-[#141210]"
+            />
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCustomizer(false)}
+                className="h-9 px-4 rounded-lg text-xs font-medium text-[#6A665C] hover:bg-stone-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCustomizer}
+                className="h-9 px-5 rounded-lg bg-[#141210] text-white text-xs font-semibold hover:bg-stone-800 cursor-pointer shadow-xs"
+              >
+                Save style
+              </button>
+            </div>
           </div>
         </div>
       )}
