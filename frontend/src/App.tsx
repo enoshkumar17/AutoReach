@@ -365,8 +365,8 @@ export default function App() {
         {!user && (
           <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-stone-800 shadow-md">
             <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-amber-400 text-stone-950 flex items-center justify-center font-bold text-base shrink-0">
-                AR
+              <div className="h-10 w-10 rounded-xl bg-[#141210] border border-stone-700/80 flex items-center justify-center shrink-0 p-1.5 shadow-sm">
+                <AutoReachLogo size="sm" variant="icon" />
               </div>
               <div>
                 <h3 className="font-bold text-sm text-white flex items-center gap-2">
@@ -610,6 +610,7 @@ export default function App() {
             userId={user?.id}
             onStatsUpdate={handleStatsUpdate}
             onApplicationLogged={loadInitialData}
+            onNavigateToResume={() => setActiveTab('profile')}
           />
         )}
 
