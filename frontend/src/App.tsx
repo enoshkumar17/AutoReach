@@ -333,7 +333,7 @@ export default function App() {
       <div className="min-h-screen bg-[#f6f7f9] flex flex-col items-center justify-center font-sans select-none">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-pulse flex items-center justify-center">
-            <AutoReachLogo size="md" variant="full" />
+            <AutoReachLogo size="md" variant="full" theme="light" />
           </div>
           <div className="flex items-center gap-2.5 text-xs font-semibold text-stone-500 mt-1">
             <Loader2 className="h-4 w-4 animate-spin text-amber-500" />

@@ -16,7 +16,7 @@ export const BIRD_COLOR_HEX = '#FFB900';
 export const AutoReachLogo: React.FC<AutoReachLogoProps> = ({
   size = 'md',
   variant = 'full',
-  theme = 'auto',
+  theme = 'light',
   showBadge = false,
   subtitle,
   className = '',
@@ -51,9 +51,7 @@ export const AutoReachLogo: React.FC<AutoReachLogoProps> = ({
   const autoTextColor =
     theme === 'dark'
       ? 'text-white'
-      : theme === 'light'
-      ? 'text-stone-900'
-      : 'text-stone-900 dark:text-white';
+      : 'text-stone-900';
 
   // If icon-only
   if (variant === 'icon') {
