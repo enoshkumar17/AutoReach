@@ -1,4 +1,5 @@
 import { TrackedCompany, HarvestedJob } from '../types.js';
+import { isStudentRole, isIndiaOrRemoteLocation, categorizeRole } from '../filter.js';
 
 interface AshbyRawJob {
   id: string;
@@ -30,34 +31,20 @@ export async function fetchAshbyJobs(company: TrackedCompany): Promise<Harvested
     for (const job of rawJobs) {
       const title = job.title || '';
       const loc = job.location || (job.isRemote ? 'Remote' : 'Global');
+
+      // 1. Strict student/intern filter
+      if (!isStudentRole(title)) {
+        continue;
+      }
+
+      // 2. Location match: India or Global/India Remote
+      const locs = [loc, ...(job.secondaryLocations || [])];
+      if (!isIndiaOrRemoteLocation(locs)) {
+        continue;
+      }
+
       const titleLower = title.toLowerCase();
-      const locLower = loc.toLowerCase();
-
-      // Check tech relevance
-      const isTech =
-        titleLower.includes('engineer') ||
-        titleLower.includes('developer') ||
-        titleLower.includes('software') ||
-        titleLower.includes('intern') ||
-        titleLower.includes('research') ||
-        titleLower.includes('data') ||
-        titleLower.includes('machine learning') ||
-        titleLower.includes('ai') ||
-        titleLower.includes('systems') ||
-        titleLower.includes('fullstack');
-
-      if (!isTech) continue;
-
-      // Location match: India or Remote / Global
-      const isEligibleLocation =
-        locLower.includes('india') ||
-        locLower.includes('remote') ||
-        locLower.includes('global') ||
-        job.isRemote === true;
-
-      if (!isEligibleLocation) continue;
-
-      const isIntern = titleLower.includes('intern') || titleLower.includes('fellow') || titleLower.includes('residency');
+      const isIntern = titleLower.includes('intern') || titleLower.includes('fellow') || titleLower.includes('residency') || titleLower.includes('student');
       const isSummer = titleLower.includes('summer');
       const roleType = isIntern ? (isSummer ? 'Summer Intern' : '6-Month Intern') : 'PPO / Full-Time';
 
@@ -66,13 +53,15 @@ export async function fetchAshbyJobs(company: TrackedCompany): Promise<Harvested
         ? Math.max(0, Math.floor((Date.now() - new Date(job.publishedAt).getTime()) / (1000 * 60 * 60)))
         : 8;
 
+      const catInfo = categorizeRole(title, job.department);
+
       results.push({
         id: `ashby:${company.slug}:${job.id}`,
         company: company.name,
         companySlug: company.slug,
         title,
-        category: titleLower.includes('ai') || titleLower.includes('research') || titleLower.includes('data') ? 'data_ml' : 'swe',
-        categoryLabel: titleLower.includes('ai') || titleLower.includes('research') ? 'AI Research & Engineering' : 'Software Engineering',
+        category: catInfo.category,
+        categoryLabel: catInfo.label,
         roleType,
         locations: [loc],
         datePosted: dateStr,

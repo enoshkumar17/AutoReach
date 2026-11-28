@@ -1,4 +1,5 @@
 import { TrackedCompany, HarvestedJob } from '../types.js';
+import { isStudentRole, isIndiaOrRemoteLocation, categorizeRole } from '../filter.js';
 
 interface LeverRawJob {
   id: string;
@@ -33,32 +34,18 @@ export async function fetchLeverJobs(company: TrackedCompany): Promise<Harvested
     for (const job of rawJobs) {
       const title = job.text || '';
       const loc = job.categories?.location || 'Remote';
+
+      // 1. Strict student/intern filter
+      if (!isStudentRole(title)) {
+        continue;
+      }
+
+      // 2. Location match: India or Global/India Remote
+      if (!isIndiaOrRemoteLocation([loc])) {
+        continue;
+      }
+
       const titleLower = title.toLowerCase();
-      const locLower = loc.toLowerCase();
-
-      // Check tech relevance
-      const isTech =
-        titleLower.includes('engineer') ||
-        titleLower.includes('developer') ||
-        titleLower.includes('software') ||
-        titleLower.includes('intern') ||
-        titleLower.includes('data') ||
-        titleLower.includes('machine learning') ||
-        titleLower.includes('backend') ||
-        titleLower.includes('frontend') ||
-        titleLower.includes('fullstack');
-
-      if (!isTech) continue;
-
-      // Location match: India or Remote
-      const isEligibleLocation =
-        locLower.includes('india') ||
-        locLower.includes('bangalore') ||
-        locLower.includes('bengaluru') ||
-        locLower.includes('remote');
-
-      if (!isEligibleLocation) continue;
-
       const isIntern = titleLower.includes('intern') || (job.categories?.commitment || '').toLowerCase().includes('intern');
       const isSummer = titleLower.includes('summer');
       const roleType = isIntern ? (isSummer ? 'Summer Intern' : '6-Month Intern') : 'PPO / Full-Time';
@@ -68,13 +55,15 @@ export async function fetchLeverJobs(company: TrackedCompany): Promise<Harvested
         ? Math.max(0, Math.floor((Date.now() - job.createdAt) / (1000 * 60 * 60)))
         : 14;
 
+      const catInfo = categorizeRole(title, job.categories?.department);
+
       results.push({
         id: `lever:${company.slug}:${job.id}`,
         company: company.name,
         companySlug: company.slug,
         title,
-        category: titleLower.includes('data') ? 'data_ml' : 'swe',
-        categoryLabel: titleLower.includes('data') ? 'Data & AI / ML' : 'Software Engineering',
+        category: catInfo.category,
+        categoryLabel: catInfo.label,
         roleType,
         locations: [loc],
         datePosted: dateStr,

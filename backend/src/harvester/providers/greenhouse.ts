@@ -1,4 +1,5 @@
 import { TrackedCompany, HarvestedJob } from '../types.js';
+import { isStudentRole, isIndiaOrRemoteLocation, categorizeRole } from '../filter.js';
 
 interface GreenhouseRawJob {
   id: number;
@@ -29,41 +30,19 @@ export async function fetchGreenhouseJobs(company: TrackedCompany): Promise<Harv
     for (const job of rawJobs) {
       const title = job.title || '';
       const loc = job.location?.name || 'Remote';
+
+      // 1. Strict student/internship filter - purge senior, staff, lead, sales, non-tech
+      if (!isStudentRole(title)) {
+        continue;
+      }
+
+      // 2. Location match: prioritize India or verified Global/India Remote
+      if (!isIndiaOrRemoteLocation([loc])) {
+        continue;
+      }
+
       const titleLower = title.toLowerCase();
-      const locLower = loc.toLowerCase();
-
-      // Check tech relevance
-      const isTech =
-        titleLower.includes('engineer') ||
-        titleLower.includes('developer') ||
-        titleLower.includes('software') ||
-        titleLower.includes('intern') ||
-        titleLower.includes('data') ||
-        titleLower.includes('machine learning') ||
-        titleLower.includes('ai') ||
-        titleLower.includes('systems') ||
-        titleLower.includes('backend') ||
-        titleLower.includes('frontend') ||
-        titleLower.includes('fullstack');
-
-      if (!isTech) continue;
-
-      // Location match: prioritize India or Remote
-      const isIndia =
-        locLower.includes('india') ||
-        locLower.includes('bangalore') ||
-        locLower.includes('bengaluru') ||
-        locLower.includes('hyderabad') ||
-        locLower.includes('pune') ||
-        locLower.includes('mumbai') ||
-        locLower.includes('delhi') ||
-        locLower.includes('gurgaon') ||
-        locLower.includes('noida') ||
-        locLower.includes('remote');
-
-      if (!isIndia) continue;
-
-      const isIntern = titleLower.includes('intern') || titleLower.includes('university') || titleLower.includes('co-op');
+      const isIntern = titleLower.includes('intern') || titleLower.includes('university') || titleLower.includes('co-op') || titleLower.includes('apprentice');
       const isSummer = titleLower.includes('summer');
       const roleType = isIntern ? (isSummer ? 'Summer Intern' : '6-Month Intern') : 'PPO / Full-Time';
 
@@ -72,13 +51,15 @@ export async function fetchGreenhouseJobs(company: TrackedCompany): Promise<Harv
         ? Math.max(0, Math.floor((Date.now() - new Date(job.updated_at).getTime()) / (1000 * 60 * 60)))
         : 12;
 
+      const catInfo = categorizeRole(title, job.departments?.[0]?.name);
+
       results.push({
         id: `gh:${company.slug}:${job.id}`,
         company: company.name,
         companySlug: company.slug,
         title,
-        category: titleLower.includes('data') || titleLower.includes('ml') ? 'data_ml' : 'swe',
-        categoryLabel: titleLower.includes('data') || titleLower.includes('ml') ? 'Data & AI / ML' : 'Software Engineering',
+        category: catInfo.category,
+        categoryLabel: catInfo.label,
         roleType,
         locations: [loc],
         datePosted: dateStr,

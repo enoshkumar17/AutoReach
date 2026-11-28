@@ -1,4 +1,5 @@
 import { harvestAllAtsJobs } from '../harvester/index.js';
+import { isStudentRole, isIndiaOrRemoteLocation, categorizeRole } from '../harvester/filter.js';
 
 export interface EnrichedMetadata {
   eligible_batches?: number[];
@@ -84,27 +85,6 @@ function calculateAge(dateStr?: string, fallbackIso?: string): { hours: number; 
   return { hours, days, label };
 }
 
-// Map categories to friendly labels
-function mapCategory(catRaw?: string): { category: LiveListingItem['category']; label: string } {
-  const c = (catRaw || '').toLowerCase();
-  if (c.includes('swe') || c.includes('software') || c.includes('backend') || c.includes('frontend') || c.includes('dev')) {
-    return { category: 'swe', label: 'Software Engineering' };
-  }
-  if (c.includes('data') || c.includes('ml') || c.includes('ai') || c.includes('machine learning')) {
-    return { category: 'data_ml', label: 'Data & AI / ML' };
-  }
-  if (c.includes('quant') || c.includes('trading')) {
-    return { category: 'quant', label: 'Quant & High-Frequency' };
-  }
-  if (c.includes('product') || c.includes('pm')) {
-    return { category: 'product', label: 'Product' };
-  }
-  if (c.includes('hardware') || c.includes('silicon') || c.includes('vlsi') || c.includes('embedded')) {
-    return { category: 'hardware', label: 'Hardware & Systems' };
-  }
-  return { category: 'general', label: 'Tech & Engineering' };
-}
-
 // Determine role type (Summer, 6-month, PPO, or Full-time)
 function determineRoleType(title: string, durationMonths?: number | null, term?: string): LiveListingItem['roleType'] {
   const t = title.toLowerCase();
@@ -116,76 +96,22 @@ function determineRoleType(title: string, durationMonths?: number | null, term?:
   if (tm.includes('summer') || (durationMonths && durationMonths <= 3) || t.includes('summer')) {
     return 'Summer Intern';
   }
-  if (t.includes('full-time') || t.includes('full time') || t.includes('graduate') || t.includes('engineer i')) {
+  if (t.includes('full-time') || t.includes('full time') || t.includes('graduate') || t.includes('fresher') || t.includes('sde 1') || t.includes('engineer i')) {
     return 'PPO / Full-Time';
   }
   return 'Internship';
 }
 
 /**
- * Fetch direct postings from Juspay's live career opening API
- */
-async function fetchDirectJuspayListings(): Promise<LiveListingItem[]> {
-  try {
-    const res = await fetch('https://joinus.juspay.in/api/careerJobOpening', {
-      signal: AbortSignal.timeout(8000),
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach/2.5',
-      },
-    });
-
-    if (!res.ok) return [];
-    const data: any = await res.json();
-    const jobs = data?.allJobs;
-    if (!Array.isArray(jobs)) return [];
-
-    const activeTech = jobs.filter((j: any) => j.opening_status === true && (j.category === 'Engineering' || j.job_type === 'Intern' || j.job_title?.toLowerCase().includes('engineer') || j.job_title?.toLowerCase().includes('intern')));
-
-    return activeTech.map((j: any) => {
-      const isIntern = j.job_type?.toLowerCase().includes('intern') || j.job_title?.toLowerCase().includes('intern');
-      const roleType: LiveListingItem['roleType'] = isIntern ? 'Summer Intern' : 'PPO / Full-Time';
-      const age = calculateAge(undefined, new Date().toISOString());
-
-      return {
-        id: `direct:juspay:${j.job_id || Math.random().toString(36).slice(2)}`,
-        company: 'Juspay',
-        companySlug: 'juspay',
-        title: j.job_title || 'Software Development Engineer',
-        category: 'swe',
-        categoryLabel: 'Software Engineering',
-        roleType: roleType,
-        locations: [j.job_location || 'Bangalore, India'],
-        datePosted: new Date().toISOString().split('T')[0],
-        postedAgoLabel: 'Live Active',
-        hoursOld: 1,
-        daysOld: 0,
-        isUrgentFresh: true,
-        deadline: 'Rolling (Closes when filled)',
-        eligibleBatches: [2025, 2026, 2027],
-        eligibleBatchesLabel: 'Batch 2025, 2026, 2027',
-        degreeRequired: 'B.Tech / BE / ME / MCA',
-        durationMonths: isIntern ? 3 : null,
-        stipend: isIntern ? '₹40,000/mo + PPO opportunity' : 'Competitive CTC (₹20L+)',
-        url: 'https://joinus.juspay.in/careers',
-        source: 'direct_ats',
-        status: 'open',
-      };
-    });
-  } catch (err: any) {
-    console.warn(`[LiveTracker] Juspay direct fetch notice: ${err.message}`);
-    return [];
-  }
-}
-
-/**
  * Fetch verified canonical tech postings from Sarthzk/internship-tracker
+ * Strictly filtered to college student internships and campus placements.
  */
 async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
   try {
     const res = await fetch('https://raw.githubusercontent.com/Sarthzk/internship-tracker/main/data/listings.json', {
       signal: AbortSignal.timeout(10000),
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach/2.5',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach/5.0',
       },
     });
 
@@ -194,11 +120,32 @@ async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
     if (!Array.isArray(rawList)) return [];
 
     return rawList
+      .filter((item) => {
+        // 1. Strict student role validation (purges senior, staff, sales, marketing, non-tech)
+        if (!isStudentRole(item.title)) {
+          return false;
+        }
+
+        // 2. Strict location validation (India or India-remote only)
+        if (!isIndiaOrRemoteLocation(item.locations)) {
+          return false;
+        }
+
+        // 3. Status filter: Keep all open jobs. If closed, only keep if closed within 7 days
+        if (item.status === 'closed') {
+          const closedDate = item.closed_at ? new Date(item.closed_at) : (item.date_posted ? new Date(item.date_posted) : null);
+          if (!closedDate) return false;
+          const daysOld = Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24));
+          return daysOld <= 7;
+        }
+
+        return true;
+      })
       .map((item) => {
         const age = calculateAge(item.date_posted, item.first_seen);
         const isClosed = item.status === 'closed';
         const isUrgentFresh = age.hours <= 48 && !isClosed;
-        const catInfo = mapCategory(item.category || item.title);
+        const catInfo = categorizeRole(item.title, item.category);
         const duration = item.enrichment?.duration_months || null;
         const roleType = determineRoleType(item.title, duration, item.enrichment?.term);
 
@@ -210,12 +157,11 @@ async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
 
         let deadline = 'Rolling (Closes in 24-48h once full)';
         let closedAgoLabel: string | null = null;
-        let closedDaysOld = 0;
 
         if (isClosed) {
           deadline = 'Closed';
           const closedDate = item.closed_at ? new Date(item.closed_at) : (item.date_posted ? new Date(item.date_posted) : new Date());
-          closedDaysOld = Math.max(0, Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24)));
+          const closedDaysOld = Math.max(0, Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24)));
           closedAgoLabel = closedDaysOld === 0 ? 'Closed today' : closedDaysOld === 1 ? 'Closed yesterday' : `Closed ${closedDaysOld}d ago`;
         }
 
@@ -249,19 +195,8 @@ async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
           status: isClosed ? ('closed' as const) : ('open' as const),
           closedAt: item.closed_at || null,
           closedAgoLabel: closedAgoLabel,
-          _closedDaysOld: closedDaysOld,
         };
-      })
-      .filter((item) => {
-        // Keep all active open jobs
-        if (item.status === 'open') return true;
-        // If closed, strictly ONLY keep if closed within 30 days! Older than 30 days are purged!
-        if (item.status === 'closed') {
-          return item._closedDaysOld <= 30;
-        }
-        return false;
-      })
-      .map(({ _closedDaysOld, ...cleanItem }) => cleanItem);
+      });
   } catch (err: any) {
     console.warn(`[LiveTracker] Canonical feed fetch notice: ${err.message}`);
     return [];
@@ -269,7 +204,8 @@ async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
 }
 
 /**
- * Sync all live listings, deduplicate, prioritize open & fresh listings, and cache
+ * Sync all live listings across direct verified ATS endpoints and canonical verified student feed.
+ * Deduplicates, prioritizes open & fresh listings, and caches in memory.
  */
 export async function syncLiveListings(forceRefresh = false): Promise<LiveListingItem[]> {
   const isCacheValid = cachedListings.length > 0 && lastFetchedAt && (Date.now() - lastFetchedAt.getTime() < CACHE_TTL_MS);
@@ -278,19 +214,18 @@ export async function syncLiveListings(forceRefresh = false): Promise<LiveListin
     return cachedListings;
   }
 
-  console.log('[LiveTracker] Fetching fresh live tech postings across direct ATS and canonical feeds...');
+  console.log('[LiveTracker] Fetching verified student internship and placement postings...');
 
-  const [directAtsListings, juspayListings, canonicalListings] = await Promise.all([
+  const [directAtsListings, canonicalListings] = await Promise.all([
     harvestAllAtsJobs({ verifyLinks: false }).catch((err) => {
       console.warn('[LiveTracker] Notice during direct ATS harvest:', err.message);
       return [];
     }),
-    fetchDirectJuspayListings(),
     fetchCanonicalListings(),
   ]);
 
   // Combine and deduplicate by company + role title
-  const combined = [...directAtsListings, ...juspayListings, ...canonicalListings];
+  const combined = [...directAtsListings, ...canonicalListings];
   const seenKeys = new Set<string>();
   const deduplicated: LiveListingItem[] = [];
 
@@ -305,7 +240,7 @@ export async function syncLiveListings(forceRefresh = false): Promise<LiveListin
   // Sort:
   // 1. Open status first
   // 2. Urgent fresh (<48h) first
-  // 3. Newer date posted
+  // 3. Newer date posted (lowest hoursOld)
   deduplicated.sort((a, b) => {
     if (a.status === 'open' && b.status !== 'open') return -1;
     if (a.status !== 'open' && b.status === 'open') return 1;
@@ -319,7 +254,7 @@ export async function syncLiveListings(forceRefresh = false): Promise<LiveListin
   cachedListings = deduplicated;
   lastFetchedAt = new Date();
 
-  console.log(`[LiveTracker] Successfully synced ${cachedListings.length} tech postings (${cachedListings.filter(l => l.status === 'open').length} open, ${cachedListings.filter(l => l.isUrgentFresh).length} fresh in <48h).`);
+  console.log(`[LiveTracker] Successfully synced ${cachedListings.length} student tech postings (${cachedListings.filter(l => l.status === 'open').length} open, ${cachedListings.filter(l => l.isUrgentFresh).length} fresh in <48h).`);
 
   return cachedListings;
 }
@@ -337,12 +272,9 @@ export async function getLiveListings(options: ListingsQueryOptions = {}) {
 
   let filtered = all;
 
-  // Filter by status (default to open)
+  // Filter by status (default: show open listings, unless specific status requested)
   if (options.status) {
     filtered = filtered.filter((item) => item.status === options.status);
-  } else {
-    // By default, show open listings first, closed at the end
-    // Or if freshOnly is true, only show open listings
   }
 
   // Filter by fresh only (< 48 hrs)
