@@ -78,6 +78,7 @@ export const AutoReachLogo: React.FC<AutoReachLogoProps> = ({
     return (
       <span
         className={`font-black tracking-tight leading-none ${current.textSize} ${autoTextColor} ${className}`}
+        style={{ color: theme === 'dark' ? '#FFFFFF' : '#18181B' }}
       >
         Auto<span style={{ color: BIRD_COLOR_HEX }}>Reach</span>
       </span>
@@ -107,6 +108,7 @@ export const AutoReachLogo: React.FC<AutoReachLogoProps> = ({
         <div className="flex items-center gap-2 whitespace-nowrap">
           <span
             className={`font-black tracking-tight leading-none ${current.textSize} ${autoTextColor}`}
+            style={{ color: theme === 'dark' ? '#FFFFFF' : '#18181B' }}
           >
             Auto<span style={{ color: BIRD_COLOR_HEX }}>Reach</span>
           </span>
