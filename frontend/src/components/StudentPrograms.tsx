@@ -318,8 +318,8 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({ userId }) => {
                 </h3>
 
                 {/* Benefit Box */}
-                <div className="bg-[#FFF8E1] border border-[#F3E2A6] rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-zinc-900 mb-3 line-clamp-2">
-                  {prog.stipendOrBenefit}
+                <div className="bg-[#FFF8E1] border border-[#F3E2A6] rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-zinc-900 mb-3">
+                  <span className="line-clamp-2">{prog.stipendOrBenefit}</span>
                 </div>
 
                 {/* Meta Rows */}
