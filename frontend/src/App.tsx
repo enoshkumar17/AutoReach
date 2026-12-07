@@ -13,7 +13,16 @@ import { NotificationDrawer } from './components/NotificationDrawer';
 import { AuthModal } from './components/AuthModal';
 import { AutoReachLogo } from './components/AutoReachLogo';
 import { apiGetCurrentUser, apiLogout } from './api';
-import type { CandidateProfile, Project, Application, EnvConfig, NotificationItem, AuthUser } from './types';
+import type {
+  CandidateProfile,
+  Project,
+  Application,
+  EnvConfig,
+  NotificationItem,
+  AuthUser,
+  LiveListingItem,
+  QuotaInfo,
+} from './types';
 import {
   ArrowRight,
   Loader2,
@@ -28,9 +37,12 @@ export default function App() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [quotaInfo, setQuotaInfo] = useState<QuotaInfo | null>(null);
   const [envConfig, setEnvConfig] = useState<EnvConfig | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [liveStats, setLiveStats] = useState<{ openCount: number; freshCount: number }>({ openCount: 52, freshCount: 6 });
+  const [liveListings, setLiveListings] = useState<LiveListingItem[]>([]);
+  const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
+  const [liveStats, setLiveStats] = useState<{ openCount: number; freshCount: number }>({ openCount: 0, freshCount: 0 });
 
   // Notifications State
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -54,9 +66,7 @@ export default function App() {
     tab: TabType,
     extraState?: { searchQuery?: string; company?: string; role?: string }
   ) => {
-    if (extraState?.searchQuery) {
-      setHomeSearchQuery(extraState.searchQuery);
-    }
+    setHomeSearchQuery(extraState?.searchQuery || '');
     if (extraState?.company) {
       setPrefilledCompany(extraState.company);
       setPrefilledRole(extraState.role || null);
@@ -154,6 +164,28 @@ export default function App() {
     } catch (_) {}
   };
 
+  const applyLiveResponse = (liveData: any) => {
+    if (Array.isArray(liveData?.listings)) {
+      setLiveListings(liveData.listings);
+    }
+    if (liveData?.lastFetchedAt) {
+      setLastFetchedAt(liveData.lastFetchedAt);
+    }
+    if (typeof liveData?.openCount === 'number') {
+      setLiveStats({ openCount: liveData.openCount, freshCount: liveData.freshCount ?? 0 });
+    }
+  };
+
+  const handleRefreshLiveListings = async () => {
+    try {
+      const res = await fetch('/api/live-listings/refresh', { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        applyLiveResponse(data);
+      }
+    } catch (_) {}
+  };
+
   // Initial user session & data loading
   async function loadInitialData() {
     try {
@@ -174,13 +206,14 @@ export default function App() {
       if (appsRes.ok) {
         const appsData = await appsRes.json();
         setApplications(appsData.applications || []);
+        if (appsData.quotaInfo) {
+          setQuotaInfo(appsData.quotaInfo);
+        }
       }
 
       if (liveRes.ok) {
         const liveData = await liveRes.json();
-        if (liveData.openCount) {
-          setLiveStats({ openCount: liveData.openCount, freshCount: liveData.freshCount || 6 });
-        }
+        applyLiveResponse(liveData);
       }
 
       if (notifRes.ok) {
@@ -208,9 +241,7 @@ export default function App() {
           const liveRes = await fetch('/api/live-listings');
           if (liveRes.ok) {
             const liveData = await liveRes.json();
-            if (liveData.openCount) {
-              setLiveStats({ openCount: liveData.openCount, freshCount: liveData.freshCount || 6 });
-            }
+            applyLiveResponse(liveData);
           }
           setIsLoading(false);
         }
@@ -271,6 +302,7 @@ export default function App() {
     setProfile(null);
     setProjects([]);
     setApplications([]);
+    setQuotaInfo(null);
     setNotifications([]);
     setUnreadCount(0);
     setAuthModalMode('login');
@@ -279,6 +311,17 @@ export default function App() {
 
   const handleApplicationSent = (newApp: Application) => {
     setApplications((prev) => [newApp, ...prev]);
+    setQuotaInfo((prev) => {
+      const limit = prev?.dailySafeLimit ?? 50;
+      const nextSent = (prev?.sentToday ?? 0) + 1;
+      const remaining = Math.max(0, limit - nextSent);
+      return {
+        sentToday: nextSent,
+        dailySafeLimit: limit,
+        remainingSafe: remaining,
+        status: nextSent >= limit ? 'LIMIT_REACHED' : nextSent >= Math.floor(limit * 0.8) ? 'NEAR_LIMIT' : 'SAFE',
+      };
+    });
   };
 
   const handleStatusChange = async (id: number, newStatus: Application['status']) => {
@@ -333,6 +376,18 @@ export default function App() {
     });
   }, []);
 
+  const handleListingsSync = useCallback((listings: LiveListingItem[], fetchedAt?: string) => {
+    setLiveListings(listings);
+    if (fetchedAt) {
+      setLastFetchedAt(fetchedAt);
+    }
+  }, []);
+
+  const handleTabChange = (tab: TabType) => {
+    setHomeSearchQuery('');
+    setActiveTab(tab);
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#f6f7f9] flex flex-col items-center justify-center font-sans select-none">
@@ -353,7 +408,7 @@ export default function App() {
     <div className="min-h-screen bg-[#f6f7f9] text-stone-900 flex flex-col font-sans">
       <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleTabChange}
         sentCount={applications.length}
         hasResume={!!profile?.hasResume}
         user={user}
@@ -419,9 +474,13 @@ export default function App() {
               setAuthModalMode('login');
               setIsAuthModalOpen(true);
             }}
-            onSelectCompanyForPitch={handleSelectCompanyForPitch}
             applicationsCount={applications.length}
+            quotaInfo={quotaInfo}
+            hasGmailConfig={!!envConfig?.hasGmailConfig}
             liveStats={liveStats}
+            liveListings={liveListings}
+            lastFetchedAt={lastFetchedAt}
+            onRefreshListings={handleRefreshLiveListings}
           />
         )}
 
@@ -446,6 +505,9 @@ export default function App() {
             candidateTargetBatch={profile?.targetBatch || 2028}
             userId={user?.id}
             onStatsUpdate={handleStatsUpdate}
+            onListingsSynced={handleListingsSync}
+            initialListings={liveListings}
+            quotaInfo={quotaInfo}
             onApplicationLogged={loadInitialData}
             onNavigateToResume={() => setActiveTab('profile')}
             initialSearchQuery={homeSearchQuery}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import type { LiveListingItem } from '../types';
+import type { LiveListingItem, QuotaInfo } from '../types';
 import {
   ExternalLink,
   Send,
@@ -14,6 +14,9 @@ interface LiveOpeningsFeedProps {
   candidateTargetBatch?: number;
   userId?: string;
   onStatsUpdate?: (stats: { openCount: number; freshCount: number }) => void;
+  onListingsSynced?: (listings: LiveListingItem[], fetchedAt?: string) => void;
+  initialListings?: LiveListingItem[];
+  quotaInfo?: QuotaInfo | null;
   onApplicationLogged?: () => void;
   onNavigateToResume?: () => void;
   initialSearchQuery?: string;
@@ -37,24 +40,16 @@ function getCompanyMonogram(name: string): string {
   return clean.slice(0, 2).toUpperCase() || 'CO';
 }
 
-// Formats urgency text for linear table column
-function getClosingLabel(item: LiveListingItem): { text: string; isUrgent: boolean } {
+// Formats honest freshness label for linear table column
+function getFreshnessLabel(item: LiveListingItem): { text: string; isUrgent: boolean } {
   if (item.status === 'closed') {
     return { text: item.closedAgoLabel || 'Closed', isUrgent: false };
   }
-  if (item.isUrgentFresh || (item.hoursOld && item.hoursOld <= 48)) {
-    const hoursLeft = Math.max(6, 48 - (item.hoursOld || 0));
-    return { text: `${hoursLeft}h`, isUrgent: true };
-  }
-  if (item.daysOld && item.daysOld <= 7) {
-    const daysLeft = Math.max(2, 7 - item.daysOld);
-    return { text: `${daysLeft} days`, isUrgent: false };
-  }
-  if (item.daysOld && item.daysOld <= 14) {
-    const daysLeft = Math.max(5, 14 - item.daysOld);
-    return { text: `${daysLeft} days`, isUrgent: false };
-  }
-  return { text: '2 weeks', isUrgent: false };
+  const isUrgent = Boolean(item.isUrgentFresh || item.hoursOld <= 48);
+  return {
+    text: item.postedAgoLabel || (item.daysOld === 0 ? 'Today' : `${item.daysOld}d ago`),
+    isUrgent,
+  };
 }
 
 // Generates verified student-friendly details for the right panel
@@ -169,11 +164,14 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   candidateTargetBatch = 2027,
   userId,
   onStatsUpdate,
+  onListingsSynced,
+  initialListings = [],
+  quotaInfo = null,
   onApplicationLogged,
   initialSearchQuery = '',
 }) => {
-  const [liveListings, setLiveListings] = useState<LiveListingItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [liveListings, setLiveListings] = useState<LiveListingItem[]>(initialListings);
+  const [loading, setLoading] = useState<boolean>(initialListings.length === 0);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [feedView, setFeedView] = useState<FeedView>('active');
 
@@ -223,9 +221,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialSearchQuery) {
-      setSearchQuery(initialSearchQuery);
-    }
+    setSearchQuery(initialSearchQuery || '');
   }, [initialSearchQuery]);
 
   // Sync state when userId changes
@@ -264,7 +260,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const fetchLiveListings = async (forceRefresh = false) => {
     try {
       if (forceRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (liveListings.length === 0) setLoading(true);
 
       const endpoint = forceRefresh ? '/api/live-listings/refresh' : '/api/live-listings';
       const method = forceRefresh ? 'POST' : 'GET';
@@ -272,7 +268,9 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
       const res = await fetch(endpoint, { method });
       if (res.ok) {
         const data = await res.json();
-        setLiveListings(data.listings || []);
+        const synced = data.listings || [];
+        setLiveListings(synced);
+        onListingsSynced?.(synced, data.lastFetchedAt);
       }
     } catch (err) {
       console.error('Failed to fetch live listings:', err);
@@ -522,7 +520,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             </span>
             <span>·</span>
             <span>
-              <b className="text-[#DC2626] font-semibold">{urgentCount}</b> closing within 48h
+              <b className="text-[#DC2626] font-semibold">{urgentCount}</b> posted in &lt;48h
             </span>
             <span>·</span>
             <span>{appliedListings.length} applied</span>
@@ -630,10 +628,10 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
         {/* Left Table: Departures Board */}
         <div className="bg-white border border-[#E4E4E7] rounded-[10px] overflow-hidden shadow-xs">
           {/* Header Row */}
-          <div className="grid grid-cols-[1fr_150px_70px] gap-4 items-center min-h-[38px] px-4.5 py-2 bg-[#FAFAFA] text-[#71717A] text-[12.5px] font-semibold select-none">
+          <div className="grid grid-cols-[1fr_150px_84px] gap-4 items-center min-h-[38px] px-4.5 py-2 bg-[#FAFAFA] text-[#71717A] text-[12.5px] font-semibold select-none">
             <div>Company and role</div>
             <div>Location</div>
-            <div className="text-right">Closes</div>
+            <div className="text-right">Posted</div>
           </div>
 
           {/* Listings Rows */}
@@ -649,14 +647,14 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             <div className="divide-y divide-[#E4E4E7]">
               {currentFeedListings.map((item) => {
                 const isSelected = selectedJob?.id === item.id;
-                const closing = getClosingLabel(item);
+                const freshness = getFreshnessLabel(item);
                 const isApplied = appliedIdSet.has(item.id);
 
                 return (
                   <div
                     key={item.id}
                     onClick={() => setSelectedJobId(item.id)}
-                    className={`grid grid-cols-[1fr_150px_70px] gap-4 items-center min-h-[66px] px-4.5 py-2.5 transition-colors cursor-pointer ${
+                    className={`grid grid-cols-[1fr_150px_84px] gap-4 items-center min-h-[66px] px-4.5 py-2.5 transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#F4F4F5] border-l-4 border-l-[#18181B]'
                         : 'hover:bg-[#FAFAFA]'
@@ -682,15 +680,15 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
                       {item.locations.join(', ') || 'India / Remote'}
                     </div>
 
-                    {/* Col 3: Closes Countdown */}
+                    {/* Col 3: Posted Age */}
                     <div
                       className={`text-right text-sm font-mono whitespace-nowrap ${
-                        closing.isUrgent
+                        freshness.isUrgent
                           ? 'text-[#DC2626] font-bold'
                           : 'text-[#71717A] font-medium'
                       }`}
                     >
-                      {closing.text}
+                      {freshness.text}
                     </div>
                   </div>
                 );
@@ -739,8 +737,10 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             {/* Status / Urgency Line */}
             <div className="text-sm text-[#71717A] mb-4.5">
               {selectedJob.roleType} · {selectedJob.stipend || 'Competitive pay'} ·{' '}
-              <span className={getClosingLabel(selectedJob).isUrgent ? 'text-[#DC2626] font-semibold' : 'text-[#52525B]'}>
-                Closes in {getClosingLabel(selectedJob).text}
+              <span className={getFreshnessLabel(selectedJob).isUrgent ? 'text-[#DC2626] font-semibold' : 'text-[#52525B]'}>
+                {selectedJob.status === 'closed'
+                  ? getFreshnessLabel(selectedJob).text
+                  : `Posted ${getFreshnessLabel(selectedJob).text}`}
               </span>
             </div>
 
@@ -843,7 +843,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
               </button>
 
               <span className="text-xs text-[#71717A]">
-                Emails today: <b className="text-[#18181B]">0</b> of 20
+                Emails today: <b className="text-[#18181B]">{quotaInfo?.sentToday ?? 0}</b> of {quotaInfo?.dailySafeLimit ?? 50}
               </span>
             </div>
           </aside>

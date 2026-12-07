@@ -19,26 +19,18 @@ interface CompanyHiringCyclesProps {
 export const CompanyHiringCycles: React.FC<CompanyHiringCyclesProps> = ({
   onSelectCompanyForPitch,
 }) => {
+  const currentMonth = new Date().getMonth() + 1;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>(11); // Default to current month: November (11)
+  const [selectedMonth, setSelectedMonth] = useState<number | 'ALL'>(currentMonth);
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
   const [activeModalCompany, setActiveModalCompany] = useState<CompanyHiringCycle | null>(null);
 
-  const months = [
-    { num: 1, name: 'Jan' },
-    { num: 2, name: 'Feb' },
-    { num: 3, name: 'Mar' },
-    { num: 4, name: 'Apr' },
-    { num: 5, name: 'May' },
-    { num: 6, name: 'Jun' },
-    { num: 7, name: 'Jul' },
-    { num: 8, name: 'Aug' },
-    { num: 9, name: 'Sep' },
-    { num: 10, name: 'Oct' },
-    { num: 11, name: 'Nov (Now)' },
-    { num: 12, name: 'Dec' },
-  ];
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const months = monthNames.map((label, idx) => {
+    const num = idx + 1;
+    return { num, name: num === currentMonth ? `${label} (Now)` : label };
+  });
 
   const filteredCompanies = useMemo(() => {
     return COMPANY_HIRING_CYCLES.filter((company) => {
