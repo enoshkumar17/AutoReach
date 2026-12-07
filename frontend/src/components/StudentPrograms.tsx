@@ -1,105 +1,158 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { ALL_STUDENT_PROGRAMS, type StudentProgramItem } from '../data/hiringData';
+import React, { useMemo, useState } from 'react';
 import {
   Search,
-  GraduationCap,
   ExternalLink,
   X,
-  ChevronRight,
+  Info,
   Sparkles,
   CheckCircle2,
   Check,
   Share2,
-  Calendar,
-  Users,
-  Flame,
-  Globe,
-  Award,
+  GraduationCap,
 } from 'lucide-react';
+import { ALL_STUDENT_PROGRAMS, type StudentProgramItem } from '../data/hiringData';
 
 interface StudentProgramsProps {
-  onSelectCompanyForPitch?: (companyName: string, role: string) => void;
+  onSelectCompanyForPitch: (companyName: string, role: string) => void;
   userId?: string;
 }
 
-export const StudentPrograms: React.FC<StudentProgramsProps> = ({
-  userId,
-}) => {
+function getInitials(company: string): string {
+  const words = company
+    .replace(/\b(India|Global|Foundation)\b/gi, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return (words[0] || company).slice(0, 2).toUpperCase();
+}
+
+function summarizeFor(prog: StudentProgramItem): string {
+  const t = prog.targetBatches.toLowerCase();
+  if (t.includes('1st') && t.includes('2nd') && (t.includes('women') || t.includes('female'))) {
+    return '1st–2nd yr women students';
+  }
+  if (t.includes('1st') && t.includes('2nd')) return '1st & 2nd year students';
+  if (t.includes('2nd') && (t.includes('women') || t.includes('female'))) return '2nd yr women students';
+  if (t.includes('1st') && (t.includes('women') || t.includes('female'))) return '1st yr women students';
+  if (t.includes('women') || t.includes('female')) return 'Women in engineering';
+  if (t.includes('open source') || t.includes('college')) return 'College students (all years)';
+  const clean = prog.targetBatches.split('(')[0].trim();
+  return clean.length > 28 ? `${clean.slice(0, 26).trim()}...` : clean;
+}
+
+function summarizeWhen(expectedMonth: string): string {
+  const lower = expectedMonth.toLowerCase();
+  if (lower.includes('year-round') || lower.includes('rolling')) return 'Year-round';
+  return expectedMonth
+    .replace('January', 'Jan')
+    .replace('February', 'Feb')
+    .replace('March', 'Mar')
+    .replace('April', 'Apr')
+    .replace('June', 'Jun')
+    .replace('July', 'Jul')
+    .replace('August', 'Aug')
+    .replace('September', 'Sep')
+    .replace('October', 'Oct')
+    .replace('November', 'Nov')
+    .replace('December', 'Dec')
+    .replace(/\s*\([^)]*\)/g, '')
+    .trim();
+}
+
+export const StudentPrograms: React.FC<StudentProgramsProps> = ({ userId }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
   const [activeModalProgram, setActiveModalProgram] = useState<StudentProgramItem | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Registration tracking persisted in localStorage
-  const REG_KEY = userId ? `autoreach_${userId}_registered_programs` : 'autoreach_guest_registered_programs';
+  const storageKey = userId
+    ? `autoreach_${userId}_registered_programs`
+    : 'autoreach_guest_registered_programs';
+
   const [registeredIds, setRegisteredIds] = useState<string[]>(() => {
     try {
-      const stored = localStorage.getItem(REG_KEY);
-      return stored ? JSON.parse(stored) : [];
+      const saved = localStorage.getItem(storageKey);
+      return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
 
-  useEffect(() => {
+  const toggleRegisterProgram = (id: string) => {
+    const updated = registeredIds.includes(id)
+      ? registeredIds.filter((item) => item !== id)
+      : [...registeredIds, id];
+    setRegisteredIds(updated);
     try {
-      localStorage.setItem(REG_KEY, JSON.stringify(registeredIds));
-    } catch {}
-  }, [registeredIds, REG_KEY]);
-
-  const toggleRegisterProgram = (programId: string) => {
-    setRegisteredIds((prev) =>
-      prev.includes(programId) ? prev.filter((id) => id !== programId) : [...prev, programId]
-    );
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch {
+      // ignore storage quota errors
+    }
   };
 
   const handleShare = (e: React.MouseEvent, prog: StudentProgramItem) => {
     e.stopPropagation();
-    const text = `🎓 *${prog.name}* (${prog.company})\n💰 *Perks/Stipend:* ${prog.stipendOrBenefit}\n🎯 *Eligibility:* ${prog.targetBatches}\n👉 View on AutoReach: https://autoreach-crgv.onrender.com\n🔗 Apply: ${prog.officialUrl}`;
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    const shareText = `🎓 ${prog.name} (${prog.company})\nFor: ${prog.targetBatches}\nBenefit: ${prog.stipendOrBenefit}\nExpected: ${prog.expectedMonth}\nLink: ${prog.officialUrl}\n\nFound on AutoReach`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(shareText);
+    }
     setCopiedId(prog.id);
     setTimeout(() => setCopiedId(null), 2500);
   };
 
-  // High-glance student filter pills (1-tap)
-  const filterPills = [
-    { id: 'ALL', label: 'All Opportunities', count: ALL_STUDENT_PROGRAMS.length, icon: null },
-    {
-      id: 'FIRST_SECOND_YEAR',
-      label: '🌱 1st & 2nd Year Special',
-      count: ALL_STUDENT_PROGRAMS.filter((p) => p.targetBatches.toLowerCase().includes('1st') || p.targetBatches.toLowerCase().includes('2nd') || p.name.toLowerCase().includes('step') || p.name.toLowerCase().includes('star')).length,
-      icon: null,
-    },
-    {
-      id: 'HIGH_STIPEND',
-      label: '💰 High Stipend (₹50k+)',
-      count: ALL_STUDENT_PROGRAMS.filter((p) => p.stipendOrBenefit.includes('₹') || p.stipendOrBenefit.includes('$')).length,
-      icon: null,
-    },
-    {
-      id: 'OPEN_SOURCE',
-      label: '🌐 Open Source Fellowships',
-      count: ALL_STUDENT_PROGRAMS.filter((p) => p.name.toLowerCase().includes('gsoc') || p.name.toLowerCase().includes('lfx') || p.name.toLowerCase().includes('mlh') || p.name.toLowerCase().includes('outreachy') || p.overview.toLowerCase().includes('open-source')).length,
-      icon: Globe,
-    },
-    {
-      id: 'AMBASSADORS',
-      label: '👑 Campus Ambassadors',
-      count: ALL_STUDENT_PROGRAMS.filter((p) => p.type === 'Leadership & Community Programs').length,
-      icon: Award,
-    },
-    {
-      id: 'OPEN_NOW',
-      label: '🟢 Open Right Now',
-      count: ALL_STUDENT_PROGRAMS.filter((p) => p.status === 'OPEN_NOW').length,
-      icon: Flame,
-    },
-  ];
+  const filterPills = useMemo(
+    () => [
+      { id: 'ALL', label: 'All', count: ALL_STUDENT_PROGRAMS.length },
+      {
+        id: 'FIRST_SECOND_YEAR',
+        label: '1st and 2nd year',
+        count: ALL_STUDENT_PROGRAMS.filter(
+          (p) =>
+            p.targetBatches.toLowerCase().includes('1st') ||
+            p.targetBatches.toLowerCase().includes('2nd') ||
+            p.name.toLowerCase().includes('step') ||
+            p.name.toLowerCase().includes('star')
+        ).length,
+      },
+      {
+        id: 'HIGH_STIPEND',
+        label: 'Stipend ₹50k+',
+        count: ALL_STUDENT_PROGRAMS.filter(
+          (p) => p.stipendOrBenefit.includes('₹') || p.stipendOrBenefit.includes('$')
+        ).length,
+      },
+      {
+        id: 'OPEN_SOURCE',
+        label: 'Open source',
+        count: ALL_STUDENT_PROGRAMS.filter(
+          (p) =>
+            p.name.toLowerCase().includes('gsoc') ||
+            p.name.toLowerCase().includes('lfx') ||
+            p.name.toLowerCase().includes('mlh') ||
+            p.name.toLowerCase().includes('outreachy') ||
+            p.overview.toLowerCase().includes('open-source')
+        ).length,
+      },
+      {
+        id: 'AMBASSADORS',
+        label: 'Ambassadors',
+        count: ALL_STUDENT_PROGRAMS.filter(
+          (p) => p.type === 'Leadership & Community Programs'
+        ).length,
+      },
+      {
+        id: 'OPEN_NOW',
+        label: 'Open now',
+        count: ALL_STUDENT_PROGRAMS.filter((p) => p.status === 'OPEN_NOW').length,
+      },
+    ],
+    []
+  );
 
   const filteredPrograms = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
     return ALL_STUDENT_PROGRAMS.filter((prog) => {
-      const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
         prog.name.toLowerCase().includes(q) ||
@@ -110,11 +163,21 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({
 
       let matchesPill = true;
       if (selectedFilter === 'FIRST_SECOND_YEAR') {
-        matchesPill = prog.targetBatches.toLowerCase().includes('1st') || prog.targetBatches.toLowerCase().includes('2nd') || prog.name.toLowerCase().includes('step') || prog.name.toLowerCase().includes('star');
+        matchesPill =
+          prog.targetBatches.toLowerCase().includes('1st') ||
+          prog.targetBatches.toLowerCase().includes('2nd') ||
+          prog.name.toLowerCase().includes('step') ||
+          prog.name.toLowerCase().includes('star');
       } else if (selectedFilter === 'HIGH_STIPEND') {
-        matchesPill = prog.stipendOrBenefit.includes('₹') || prog.stipendOrBenefit.includes('$');
+        matchesPill =
+          prog.stipendOrBenefit.includes('₹') || prog.stipendOrBenefit.includes('$');
       } else if (selectedFilter === 'OPEN_SOURCE') {
-        matchesPill = prog.name.toLowerCase().includes('gsoc') || prog.name.toLowerCase().includes('lfx') || prog.name.toLowerCase().includes('mlh') || prog.name.toLowerCase().includes('outreachy') || prog.overview.toLowerCase().includes('open-source');
+        matchesPill =
+          prog.name.toLowerCase().includes('gsoc') ||
+          prog.name.toLowerCase().includes('lfx') ||
+          prog.name.toLowerCase().includes('mlh') ||
+          prog.name.toLowerCase().includes('outreachy') ||
+          prog.overview.toLowerCase().includes('open-source');
       } else if (selectedFilter === 'AMBASSADORS') {
         matchesPill = prog.type === 'Leadership & Community Programs';
       } else if (selectedFilter === 'OPEN_NOW') {
@@ -132,328 +195,269 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({
   const openNowCount = ALL_STUDENT_PROGRAMS.filter((p) => p.status === 'OPEN_NOW').length;
 
   return (
-    <div className="space-y-6 pb-20 font-sans">
-      <div className="bg-white border border-[#E4E4E7] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-semibold border border-amber-300">
-              <GraduationCap className="h-3.5 w-3.5 text-amber-600" />
-              <span>College Opportunities & Student Fellowships</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-stone-900 tracking-tight">
-              Early Internships, Open Source Fellowships & Leadership
-            </h2>
-            <p className="text-sm text-stone-600 leading-relaxed">
-              Curated for college students: <strong>14 Flagship Internships & Career Pathways</strong> (Google STEP, Uber STAR, LinkedIn CoachIN, Amazon WoW, GSoC) and <strong>14 Campus Leadership & Ambassador Fellowships</strong> (GitHub Campus Expert, MLSA, GDSC, Millennium Fellowship).
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 self-start md:self-auto shrink-0">
-            <div className="p-3.5 rounded-xl bg-[#fbfbfa] border border-stone-200 text-center min-w-[110px]">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-0.5">Active Now</span>
-              <span className="text-xl font-bold text-emerald-700">{openNowCount} Open</span>
-            </div>
-            <div className="p-3.5 rounded-xl bg-[#fbfbfa] border border-stone-200 text-center min-w-[110px]">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-0.5">Curated</span>
-              <span className="text-xl font-bold text-stone-900">28 Programs</span>
-            </div>
-          </div>
+    <div className="space-y-5 pb-16 font-sans text-zinc-900 bg-white">
+      {/* Top Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[26px] font-bold tracking-tight text-zinc-900 leading-tight">
+            Programs
+          </h1>
+          <p className="text-[15px] text-zinc-500 mt-1">
+            Early internships, scholarships and fellowships for college students.
+          </p>
         </div>
 
-        {/* 1-Tap Fast Filter Chips Bar */}
-        <div className="mt-6 pt-5 border-t border-stone-100 flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between relative z-10">
-          {/* Quick Pill Filter Selector */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
-            {filterPills.map((pill) => {
-              const isSelected = selectedFilter === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  onClick={() => setSelectedFilter(pill.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition flex items-center gap-1.5 ${
-                    isSelected
-                      ? 'bg-stone-900 text-white shadow-xs'
-                      : 'bg-stone-100 text-stone-600 hover:bg-stone-200 hover:text-stone-900'
-                  }`}
-                >
-                  {pill.icon && <pill.icon className="w-3.5 h-3.5 text-amber-400" />}
-                  <span>{pill.label}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-stone-700 text-white' : 'bg-stone-200 text-stone-700'}`}>
-                    {pill.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Search Box */}
-          <div className="relative flex-1 sm:w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
-            <input
-              type="text"
-              placeholder="Search programs or skills..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-stone-50 border border-stone-200 rounded-lg text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-amber-500 focus:bg-white"
-            />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-600"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
+        <div className="text-sm text-zinc-500 tabular-nums shrink-0">
+          <strong className="text-zinc-900 font-semibold">{ALL_STUDENT_PROGRAMS.length}</strong> programs
+          <span className="mx-2 text-zinc-300">·</span>
+          <strong className="text-emerald-700 font-semibold">{openNowCount}</strong> open now
         </div>
       </div>
 
-      {/* 8-15 Second Glance Student Programs Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {filteredPrograms.map((prog) => {
-          const isOpen = prog.status === 'OPEN_NOW';
-          const isEarlyYear = prog.targetBatches.toLowerCase().includes('1st') || prog.targetBatches.toLowerCase().includes('2nd') || prog.name.toLowerCase().includes('step') || prog.name.toLowerCase().includes('star');
-          const isOpenSource = prog.name.toLowerCase().includes('gsoc') || prog.name.toLowerCase().includes('lfx') || prog.name.toLowerCase().includes('mlh') || prog.name.toLowerCase().includes('outreachy');
-          const isAmbassador = prog.type === 'Leadership & Community Programs';
+      {/* Prominent Top Note Explaining What This Section Targets */}
+      <div className="bg-[#FFFBEB] border border-[#F3E2A6] rounded-xl p-4 flex items-start gap-3">
+        <Info className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+        <div className="text-[13px] text-zinc-800 leading-relaxed space-y-1">
+          <p>
+            <strong className="font-semibold text-zinc-950">What this is & who it's for:</strong>{' '}
+            These are structured fellowships, scholarships, open-source cohorts, and diversity internships built specifically for <strong className="font-semibold">college undergraduates (especially 1st, 2nd & pre-final year students)</strong> before final-year placement season begins.
+          </p>
+          <p className="text-zinc-700">
+            <strong className="font-semibold text-zinc-900">What these programs target:</strong>{' '}
+            Paid summer apprenticeships, ₹50k–₹1.5L/mo stipends or college scholarships, 1-on-1 engineer mentorship, and fast-track return internship / Pre-Placement Interview (PPI) pipelines at top product companies and global open-source foundations.
+          </p>
+        </div>
+      </div>
 
-          return (
-            <div
-              key={prog.id}
-              onClick={() => setActiveModalProgram(prog)}
-              className="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all duration-200 flex flex-col justify-between group cursor-pointer relative overflow-hidden"
-            >
-              {/* Top Accent Strip on hover */}
-              <div className="absolute top-0 left-0 right-0 h-1 bg-[#F5B400] opacity-0 group-hover:opacity-100 transition-opacity" />
+      {/* Filter Pills + Search */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          {filterPills.map((pill) => {
+            const active = selectedFilter === pill.id;
+            return (
+              <button
+                key={pill.id}
+                onClick={() => setSelectedFilter(pill.id)}
+                className={`h-[34px] px-3.5 rounded-full text-[13px] font-medium border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[#141210] border-[#141210] text-white'
+                    : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                }`}
+              >
+                <span>{pill.label}</span>
+                <span className={`text-xs ${active ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                  {pill.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-              <div>
-                {/* 1. Header: Company Tag + Status Badge */}
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-stone-900 text-amber-400 font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
-                      {prog.company.slice(0, 2).toUpperCase()}
-                    </div>
-                    <span className="text-xs font-bold text-stone-800 uppercase tracking-wide truncate">
+        <div className="relative w-full lg:w-[240px]">
+          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            placeholder="Search programs"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search programs"
+            className="w-full h-9 pl-8 pr-3 rounded-lg border border-zinc-200 bg-white text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400"
+          />
+        </div>
+      </div>
+
+      {/* 3-Column Card Grid */}
+      {filteredPrograms.length === 0 ? (
+        <div className="py-12 text-center bg-white border border-zinc-200 rounded-[14px]">
+          <GraduationCap className="h-7 w-7 text-zinc-300 mx-auto mb-2" />
+          <p className="text-sm font-semibold text-zinc-700">No matching programs found</p>
+          <p className="text-xs text-zinc-400 mt-1">Try another filter chip or clear your search.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredPrograms.map((prog) => {
+            const isReg = registeredIds.includes(prog.id);
+            return (
+              <div
+                key={prog.id}
+                onClick={() => setActiveModalProgram(prog)}
+                className="bg-white border border-zinc-200 hover:border-zinc-300 rounded-[14px] p-5 flex flex-col min-h-[296px] transition cursor-pointer"
+              >
+                {/* Card Top: Company + Status */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-[30px] h-[30px] rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-600 text-[11px] font-bold flex items-center justify-center shrink-0">
+                      {getInitials(prog.company)}
+                    </span>
+                    <span className="font-semibold text-[14px] text-zinc-900 truncate">
                       {prog.company}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {registeredIds.includes(prog.id) && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300">
-                        <Check className="w-3 h-3 text-emerald-700" /> Done
-                      </span>
-                    )}
-
-                    {isOpen ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Active Now
+                  <div className="text-[12.5px] shrink-0">
+                    {prog.status === 'OPEN_NOW' ? (
+                      <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
+                        <span className="w-[7px] h-[7px] rounded-full bg-emerald-600" />
+                        <span>Open</span>
                       </span>
                     ) : prog.status === 'UPCOMING_SOON' ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                        Upcoming
-                      </span>
+                      <span className="text-zinc-500 font-medium">Opens soon</span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-stone-100 text-stone-500">
-                        Annual Cycle
-                      </span>
+                      <span className="text-zinc-500">Annual</span>
+                    )}
+                    {isReg && (
+                      <span className="ml-1.5 text-[11px] font-bold text-emerald-700">✓</span>
                     )}
                   </div>
                 </div>
 
-                {/* 2. Hero Target & Perk Badges (Scannable in 1s) */}
-                <div className="flex items-center gap-1.5 flex-wrap mb-2.5">
-                  {isEarlyYear ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                      🌱 1st & 2nd Year Special
-                    </span>
-                  ) : isOpenSource ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                      🌐 Remote Open Source
-                    </span>
-                  ) : isAmbassador ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
-                      👑 Campus Ambassador
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200">
-                      👩‍💻 Diversity Program
-                    </span>
-                  )}
-
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100/70 text-emerald-950 border border-emerald-300">
-                    {prog.stipendOrBenefit.split('+')[0].trim()}
-                  </span>
-                </div>
-
-                {/* 3. Program Name */}
-                <h3 className="text-base font-bold text-stone-900 group-hover:text-amber-800 transition line-clamp-1 mb-2">
+                {/* Title */}
+                <h3 className="text-[17px] font-bold tracking-tight text-zinc-900 mt-4 mb-3 leading-snug line-clamp-2 min-h-[44px]">
                   {prog.name}
                 </h3>
 
-                {/* 4. Single-Sentence Punchy Hook */}
-                <p className="text-xs text-stone-600 line-clamp-2 mb-4 leading-relaxed">
-                  {prog.overview.split('.')[0]}.
-                </p>
-
-                {/* 5. The 3 Fast Glance Chips */}
-                <div className="space-y-1.5 p-3 rounded-xl bg-[#faf9f8] border border-stone-200/80 mb-4">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] text-stone-400 font-medium flex items-center gap-1">
-                      <Users className="w-3 h-3" /> Target Batches:
-                    </span>
-                    <span className="font-semibold text-stone-800 truncate max-w-[170px] text-right">
-                      {prog.targetBatches}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[11px] text-stone-400 font-medium flex items-center gap-1">
-                      <Calendar className="w-3 h-3" /> Expected Window:
-                    </span>
-                    <span className="font-semibold text-stone-800">
-                      {prog.expectedMonth}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1 border-t border-stone-200/60">
-                    <span className="text-[11px] text-stone-400 font-medium flex items-center gap-1">
-                      <Sparkles className="w-3 h-3 text-amber-500" /> Core Benefit:
-                    </span>
-                    <span className="font-bold text-emerald-700 truncate max-w-[170px] text-right">
-                      {prog.stipendOrBenefit}
-                    </span>
-                  </div>
+                {/* Benefit Box */}
+                <div className="bg-[#FFF8E1] border border-[#F3E2A6] rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-zinc-900 mb-3 line-clamp-2">
+                  {prog.stipendOrBenefit}
                 </div>
-              </div>
 
-              {/* 6. Card Footer: Roadmap Trigger + Quick WhatsApp Share */}
-              <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-amber-800 flex items-center gap-1 group-hover:gap-1.5 transition-all">
-                  Selection Roadmap <ChevronRight className="h-3.5 w-3.5" />
-                </span>
+                {/* Meta Rows */}
+                <div className="flex items-center justify-between gap-3 py-1.5 border-t border-zinc-100 text-[13px]">
+                  <span className="text-zinc-500 shrink-0">For</span>
+                  <span className="font-semibold text-zinc-900 text-right truncate">
+                    {summarizeFor(prog)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-1.5 border-t border-zinc-100 text-[13px]">
+                  <span className="text-zinc-500 shrink-0">When</span>
+                  <span className="font-semibold text-zinc-900 text-right">
+                    {summarizeWhen(prog.expectedMonth)}
+                  </span>
+                </div>
 
-                <div className="flex items-center gap-1.5">
+                {/* Footer Actions */}
+                <div className="flex gap-2 mt-auto pt-4">
                   <button
-                    onClick={(e) => handleShare(e, prog)}
-                    title="Share to WhatsApp group"
-                    className={`p-1.5 rounded-lg transition cursor-pointer flex items-center gap-1 ${
-                      copiedId === prog.id
-                        ? 'text-emerald-700 bg-emerald-100/80 font-bold'
-                        : 'text-stone-400 hover:text-emerald-700 hover:bg-emerald-50'
-                    }`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveModalProgram(prog);
+                    }}
+                    className="flex-1 h-9 px-4 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-[13px] font-semibold text-zinc-900 transition cursor-pointer"
                   >
-                    {copiedId === prog.id ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                    ) : (
-                      <Share2 className="w-3.5 h-3.5" />
-                    )}
+                    Details
                   </button>
                   <a
                     href={prog.officialUrl}
                     target="_blank"
                     rel="noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="p-1.5 rounded-lg text-stone-400 hover:text-stone-900 hover:bg-stone-100 transition cursor-pointer"
-                    title="Open official program portal"
+                    className="flex-1 h-9 px-4 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-[13px] font-semibold text-zinc-950 inline-flex items-center justify-center transition"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
+                    Apply
                   </a>
                 </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
-      {/* "Box-Opening" Dossier Modal (Detailed breakdown on demand) */}
+      {/* Program Details Modal */}
       {activeModalProgram && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white border border-stone-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl relative p-6 sm:p-8">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-900/50"
+          onClick={() => setActiveModalProgram(null)}
+        >
+          <div
+            className="bg-white border border-zinc-200 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl relative p-6 sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               onClick={() => setActiveModalProgram(null)}
-              className="absolute top-5 right-5 p-2 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 transition cursor-pointer"
+              className="absolute top-5 right-5 p-2 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
 
             {/* Modal Header */}
-            <div className="flex items-start gap-4 mb-6 pr-8">
-              <div className="w-12 h-12 rounded-xl bg-stone-900 text-amber-400 font-bold text-lg flex items-center justify-center shrink-0 shadow-xs">
-                {activeModalProgram.company.slice(0, 2).toUpperCase()}
+            <div className="flex items-start gap-4 mb-5 pr-8">
+              <div className="w-11 h-11 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 font-bold text-sm flex items-center justify-center shrink-0">
+                {getInitials(activeModalProgram.company)}
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
-                  <span className="text-xs font-bold uppercase tracking-wider text-stone-500">
+                  <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
                     {activeModalProgram.company}
                   </span>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-stone-100 text-stone-700">
+                  <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-100 text-zinc-700">
                     {activeModalProgram.type}
                   </span>
                   {activeModalProgram.status === 'OPEN_NOW' && (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      ● Active Now
+                    <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Open now
                     </span>
                   )}
                 </div>
-                <h3 className="text-xl sm:text-2xl font-bold text-stone-900">
+                <h3 className="text-xl sm:text-2xl font-bold text-zinc-900">
                   {activeModalProgram.name}
                 </h3>
               </div>
             </div>
 
             {/* Overview */}
-            <div className="p-4 rounded-xl bg-stone-50 border border-stone-200/80 mb-6">
-              <p className="text-sm text-stone-700 leading-relaxed">
+            <div className="p-4 rounded-xl bg-white border border-zinc-200 mb-5">
+              <p className="text-sm text-zinc-700 leading-relaxed">
                 {activeModalProgram.overview}
               </p>
             </div>
 
-            {/* Key Information Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-              <div className="p-3.5 rounded-xl border border-stone-200 bg-[#fbfbfa]">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
+            {/* Key Facts */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              <div className="p-3.5 rounded-xl border border-zinc-200 bg-white">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
                   Expected Timeline
                 </span>
-                <span className="text-sm font-semibold text-stone-800">
+                <span className="text-sm font-semibold text-zinc-900">
                   {activeModalProgram.expectedMonth}
                 </span>
               </div>
-              <div className="p-3.5 rounded-xl border border-stone-200 bg-[#fbfbfa]">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
+              <div className="p-3.5 rounded-xl border border-zinc-200 bg-white">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block mb-1">
                   Target Batches / Eligibility
                 </span>
-                <span className="text-sm font-semibold text-stone-800">
+                <span className="text-sm font-semibold text-zinc-900">
                   {activeModalProgram.targetBatches}
                 </span>
               </div>
-              <div className="p-3.5 rounded-xl border border-stone-200 bg-[#fbfbfa] sm:col-span-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">
+              <div className="p-3.5 rounded-xl border border-[#F3E2A6] bg-[#FFFBEB] sm:col-span-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block mb-1">
                   Stipend, Perks & Offer Trajectory
                 </span>
-                <span className="text-sm font-bold text-emerald-700">
+                <span className="text-sm font-semibold text-zinc-900">
                   {activeModalProgram.stipendOrBenefit}
                 </span>
               </div>
             </div>
 
             {/* Selection Process */}
-            <div className="mb-6">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-2 flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Selection Process & Interview Stages
+            <div className="mb-5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-[#F5B400]" /> Selection Process & Interview Stages
               </h4>
-              <div className="p-3.5 rounded-xl border border-stone-200 bg-white text-xs text-stone-700 font-medium leading-relaxed">
+              <div className="p-3.5 rounded-xl border border-zinc-200 bg-white text-xs text-zinc-700 font-medium leading-relaxed">
                 {activeModalProgram.selectionProcess}
               </div>
             </div>
 
-            {/* Key Requirements Checklist */}
-            <div className="mb-8">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-stone-400 mb-2 flex items-center gap-1.5">
+            {/* Key Requirements */}
+            <div className="mb-6">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Core Requirements & Profile Fit
               </h4>
               <ul className="space-y-2">
                 {activeModalProgram.keyRequirements.map((req, idx) => (
-                  <li key={idx} className="flex items-start gap-2.5 text-xs text-stone-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                  <li key={idx} className="flex items-start gap-2.5 text-xs text-zinc-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#F5B400] mt-1.5 shrink-0" />
                     <span>{req}</span>
                   </li>
                 ))}
@@ -461,36 +465,40 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({
             </div>
 
             {/* Modal Actions */}
-            <div className="pt-5 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-              {/* Registration Tracking Action */}
-              {registeredIds.includes(activeModalProgram.id) ? (
+            <div className="pt-4 border-t border-zinc-200 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => toggleRegisterProgram(activeModalProgram.id)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-100 hover:bg-emerald-200 text-xs font-bold text-emerald-900 transition cursor-pointer"
-                  title="Click to unmark registration"
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold transition cursor-pointer ${
+                    registeredIds.includes(activeModalProgram.id)
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                      : 'border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800'
+                  }`}
                 >
-                  <Check className="h-4 w-4 text-emerald-700" />
-                  <span>✓ Registered (Click to unmark)</span>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>
+                    {registeredIds.includes(activeModalProgram.id)
+                      ? 'Registered (Click to unmark)'
+                      : 'Mark as Registered'}
+                  </span>
                 </button>
-              ) : (
-                <button
-                  onClick={() => toggleRegisterProgram(activeModalProgram.id)}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-900 transition cursor-pointer shadow-2xs"
-                  title="Mark that you registered on the official portal"
-                >
-                  <Check className="h-4 w-4 text-emerald-600" />
-                  <span>✓ I Registered for this Program</span>
-                </button>
-              )}
 
-              {/* Direct Official Program Portal Link */}
+                <button
+                  onClick={(e) => handleShare(e, activeModalProgram)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 transition cursor-pointer"
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span>{copiedId === activeModalProgram.id ? 'Copied!' : 'Copy Summary'}</span>
+                </button>
+              </div>
+
               <a
                 href={activeModalProgram.officialUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-stone-900 hover:bg-black text-white font-bold text-xs shadow-xs hover:shadow transition cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-zinc-950 font-semibold text-xs transition cursor-pointer"
               >
-                <span>Official Program Portal</span>
+                <span>Apply on Official Portal</span>
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             </div>

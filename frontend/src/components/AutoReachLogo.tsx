@@ -27,11 +27,11 @@ export const AutoReachLogo: React.FC<AutoReachLogoProps> = ({
   // - Bird on the left, followed immediately by AutoReach on the EXACT SAME HORIZONTAL LINE
   // - Perfectly aligned, vertically centered, zero contact/overlap
   const sizeConfig = {
-    xs: { iconSize: 28, textSize: 'text-xs', gap: 'gap-2' },
-    sm: { iconSize: 44, textSize: 'text-[18px]', gap: 'gap-3' },
-    md: { iconSize: 58, textSize: 'text-2xl', gap: 'gap-3.5' },
-    lg: { iconSize: 76, textSize: 'text-3xl', gap: 'gap-4' },
-    xl: { iconSize: 104, textSize: 'text-5xl', gap: 'gap-5' },
+    xs: { iconSize: 28, textSize: 'text-xs', gap: 'gap-0' },
+    sm: { iconSize: 44, textSize: 'text-[18px]', gap: 'gap-0' },
+    md: { iconSize: 58, textSize: 'text-2xl', gap: 'gap-0.5' },
+    lg: { iconSize: 76, textSize: 'text-3xl', gap: 'gap-1' },
+    xl: { iconSize: 104, textSize: 'text-5xl', gap: 'gap-1.5' },
   };
 
   const current = typeof size === 'number'
