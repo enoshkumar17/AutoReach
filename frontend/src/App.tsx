@@ -496,7 +496,7 @@ export default function App() {
 
         {/* 1. Unified Cold Outreach & Applications Pipeline */}
         {activeTab === 'outreach' && (
-          <div className="space-y-10">
+          <div className="space-y-6">
             <NewOutreach
               profile={profile}
               projects={projects}
@@ -508,7 +508,7 @@ export default function App() {
               prefilledRole={prefilledRole}
             />
 
-            <div className="border-t border-zinc-200 pt-8">
+            <div className="border-t border-zinc-200 pt-6">
               <ApplicationsTracker
                 applications={applications}
                 onStatusChange={handleStatusChange}

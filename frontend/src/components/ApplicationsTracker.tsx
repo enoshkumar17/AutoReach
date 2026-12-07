@@ -172,12 +172,12 @@ Best regards,`);
   return (
     <section className="w-full space-y-5 font-sans text-zinc-900">
       {/* Section Header + Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-zinc-900">
+          <h2 className="text-lg font-bold tracking-tight text-zinc-900">
             Your applications &amp; sent emails
           </h2>
-          <p className="text-sm text-zinc-500 mt-0.5">
+          <p className="text-[13px] text-zinc-500 mt-0.5">
             Track sent cold emails, reply sentiment, and 5-day threaded follow-ups in one place.
           </p>
         </div>
@@ -188,7 +188,7 @@ Best regards,`);
             <button
               onClick={() => setViewMode('list')}
               title="List View"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                 viewMode === 'list' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
@@ -198,7 +198,7 @@ Best regards,`);
             <button
               onClick={() => setViewMode('kanban')}
               title="Board View"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                 viewMode === 'kanban' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
               }`}
             >
@@ -210,7 +210,7 @@ Best regards,`);
           <button
             onClick={handleCheckReplies}
             disabled={isSyncing}
-            className="h-9 px-3.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+            className="h-8 px-3 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-zinc-600' : 'text-zinc-500'}`} />
             <span>{isSyncing ? 'Checking...' : 'Check for replies'}</span>
@@ -221,7 +221,7 @@ Best regards,`);
               <button
                 onClick={handleExportCSV}
                 title="Export applications as CSV"
-                className="h-9 px-3 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                className="h-8 px-2.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>CSV</span>
@@ -229,7 +229,7 @@ Best regards,`);
               <button
                 onClick={handleExportJson}
                 title="Export backup as JSON"
-                className="h-9 px-3 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                className="h-8 px-2.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>JSON</span>
@@ -240,38 +240,38 @@ Best regards,`);
       </div>
 
       {syncMsg && (
-        <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs sm:text-sm flex items-center gap-2">
+        <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
           <span>{syncMsg}</span>
         </div>
       )}
 
       {/* Balanced 5-Metric Summary Bar */}
-      <div className="bg-white border border-zinc-200 rounded-[14px] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 tabular-nums">
-        <div className="p-4 flex flex-col justify-between gap-1">
-          <span className="text-xs text-zinc-500 block">Total pitches</span>
-          <div className="text-xl font-bold text-zinc-900">{total}</div>
+      <div className="bg-white border border-zinc-200 rounded-[12px] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 tabular-nums">
+        <div className="p-3.5 flex flex-col justify-between gap-1">
+          <span className="text-[11.5px] text-zinc-500 block">Total pitches</span>
+          <div className="text-lg font-bold text-zinc-900">{total}</div>
         </div>
-        <div className="p-4 flex flex-col justify-between gap-1">
-          <span className="text-xs text-zinc-500 block">Awaiting reply</span>
-          <div className="text-xl font-bold text-zinc-700">{sent}</div>
+        <div className="p-3.5 flex flex-col justify-between gap-1">
+          <span className="text-[11.5px] text-zinc-500 block">Awaiting reply</span>
+          <div className="text-lg font-bold text-zinc-700">{sent}</div>
         </div>
-        <div className="p-4 flex flex-col justify-between gap-1">
-          <span className="text-xs text-amber-800 block">Follow-up due</span>
-          <div className="text-xl font-bold text-amber-700">{followUpDue}</div>
+        <div className="p-3.5 flex flex-col justify-between gap-1">
+          <span className="text-[11.5px] text-amber-800 block">Follow-up due</span>
+          <div className="text-lg font-bold text-amber-700">{followUpDue}</div>
         </div>
-        <div className="p-4 flex flex-col justify-between gap-1">
-          <span className="text-xs text-zinc-500 block">Replies &amp; offers</span>
-          <div className="text-xl font-bold text-emerald-700">{replied + interview}</div>
+        <div className="p-3.5 flex flex-col justify-between gap-1">
+          <span className="text-[11.5px] text-zinc-500 block">Replies &amp; offers</span>
+          <div className="text-lg font-bold text-emerald-700">{replied + interview}</div>
         </div>
-        <div className="p-4 col-span-2 sm:col-span-1 flex flex-col justify-between gap-1">
-          <span className="text-xs text-zinc-500 block">Response rate</span>
-          <div className="text-xl font-bold text-zinc-900">{responseRate}%</div>
+        <div className="p-3.5 col-span-2 sm:col-span-1 flex flex-col justify-between gap-1">
+          <span className="text-[11.5px] text-zinc-500 block">Response rate</span>
+          <div className="text-lg font-bold text-zinc-900">{responseRate}%</div>
         </div>
       </div>
 
       {/* Filter Pills + Search */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
         <div className="flex items-center gap-1.5 flex-wrap">
           {[
             { id: 'ALL', label: 'All' },
@@ -286,7 +286,7 @@ Best regards,`);
               <button
                 key={st.id}
                 onClick={() => setStatusFilter(st.id)}
-                className={`h-[34px] px-3.5 rounded-full text-[13px] font-medium border transition cursor-pointer ${
+                className={`h-8 px-3 rounded-full text-xs font-medium border transition cursor-pointer ${
                   active
                     ? 'bg-[#18181B] border-[#18181B] text-white'
                     : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
@@ -298,14 +298,14 @@ Best regards,`);
           })}
         </div>
 
-        <div className="relative w-full lg:w-[270px]">
+        <div className="relative w-full lg:w-[250px]">
           <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Search company, recruiter, or role..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-9 bg-white border border-zinc-200 rounded-lg pl-8 pr-3 text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400"
+            className="w-full h-8 bg-white border border-zinc-200 rounded-lg pl-8 pr-3 text-[13px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400"
           />
         </div>
       </div>

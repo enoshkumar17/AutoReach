@@ -94,7 +94,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white select-none">
       {/* Brand Header */}
-      <div className="px-3 pt-2 pb-5 flex items-center justify-between">
+      <div className="px-3 pt-1 pb-3.5 mb-2.5 border-b border-[#E4E4E7] flex items-center justify-between">
         <AutoReachLogo
           size="sm"
           showBadge={false}

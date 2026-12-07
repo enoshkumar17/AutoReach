@@ -565,38 +565,38 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
   return (
     <div className="w-full font-sans text-[#18181B]">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-1">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#18181B] m-0 mb-1">
+          <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#18181B] m-0 mb-0.5">
             Outreach &amp; Applications
           </h1>
-          <div className="text-zinc-500 text-sm sm:text-[15px]">
+          <div className="text-zinc-500 text-[13.5px]">
             Paste a recruiter’s post to draft and send a concise email, then track every sent pitch and follow-up below.
           </div>
         </div>
 
-        <div className="text-left sm:text-right text-xs sm:text-[13px] text-zinc-500 shrink-0 tabular-nums">
+        <div className="text-left sm:text-right text-xs text-zinc-500 shrink-0 tabular-nums">
           Emails today: <b className="text-[#18181B] font-semibold">{quotaInfo?.sentToday ?? 0}</b> of{' '}
           {quotaInfo?.dailySafeLimit || 20}
-          <div className="text-[12px] text-zinc-400">20 a day keeps your inbox out of spam</div>
+          <div className="text-[11.5px] text-zinc-400">20 a day keeps your inbox out of spam</div>
         </div>
       </div>
 
       {/* 3-Step Pill Bar */}
-      <div className="flex items-center gap-2.5 my-5 overflow-x-auto pb-1 scrollbar-none">
+      <div className="flex items-center gap-2 my-4 overflow-x-auto pb-0.5 scrollbar-none">
         <button
           type="button"
           onClick={() => {
             if (currentStep > 1) setCurrentStep(1);
           }}
-          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition cursor-pointer ${
+          className={`flex items-center gap-2 py-1.5 px-3 rounded-full border text-xs font-medium transition cursor-pointer ${
             currentStep === 1
               ? 'bg-[#141210] border-[#141210] text-white shadow-xs'
               : 'bg-white border-[#E5E0D2] text-[#6A665C] hover:bg-[#F6F3EA]'
           }`}
         >
           <b
-            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+            className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
               currentStep === 1 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
             }`}
           >
@@ -611,7 +611,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
             if (draft) setCurrentStep(2);
           }}
           disabled={!draft}
-          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition ${
+          className={`flex items-center gap-2 py-1.5 px-3 rounded-full border text-xs font-medium transition ${
             !draft ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
           } ${
             currentStep === 2
@@ -620,7 +620,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
           }`}
         >
           <b
-            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+            className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
               currentStep === 2 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
             }`}
           >
@@ -632,7 +632,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
         <button
           type="button"
           disabled={currentStep !== 3}
-          className={`flex items-center gap-2.5 py-2 px-4 rounded-full border text-sm font-medium transition ${
+          className={`flex items-center gap-2 py-1.5 px-3 rounded-full border text-xs font-medium transition ${
             currentStep !== 3 ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
           } ${
             currentStep === 3
@@ -641,7 +641,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
           }`}
         >
           <b
-            className={`w-[22px] h-[22px] rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+            className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
               currentStep === 3 ? 'bg-[#F5B400] text-[#141210]' : 'bg-[#EFEBDF] text-[#5A564D]'
             }`}
           >
@@ -689,7 +689,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
             <button
               type="button"
               onClick={() => setOutreachMode('single')}
-              className={`pb-2.5 pt-1 text-sm font-medium border-b-2 transition cursor-pointer ${
+              className={`pb-2 pt-0.5 text-[13px] font-medium border-b-2 transition cursor-pointer ${
                 outreachMode === 'single'
                   ? 'border-[#F5B400] text-[#141210] font-semibold'
                   : 'border-transparent text-[#6A665C] hover:text-[#141210]'
@@ -700,7 +700,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
             <button
               type="button"
               onClick={() => setOutreachMode('batch')}
-              className={`pb-2.5 pt-1 text-sm font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
+              className={`pb-2 pt-0.5 text-[13px] font-medium border-b-2 transition cursor-pointer flex items-center gap-1.5 ${
                 outreachMode === 'batch'
                   ? 'border-[#F5B400] text-[#141210] font-semibold'
                   : 'border-transparent text-[#6A665C] hover:text-[#141210]'
@@ -721,7 +721,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                className="border-2 border-dashed border-zinc-300 bg-[#FAFAFA] rounded-2xl min-h-[210px] p-5 flex flex-col items-center justify-center text-center gap-3 relative transition hover:border-zinc-400"
+                className="border border-dashed border-zinc-300 bg-[#FAFAFA] rounded-xl min-h-[156px] p-4 flex flex-col items-center justify-center text-center gap-2 relative transition hover:border-zinc-400"
               >
                 <input
                   type="file"
@@ -781,8 +781,8 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                 ) : (
                   <>
                     <svg
-                      width="36"
-                      height="36"
+                      width="26"
+                      height="26"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="#141210"
@@ -795,17 +795,17 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                       <path d="M9 4V3h6v1M9 11h6M9 15h4" />
                     </svg>
 
-                    <div className="text-lg font-semibold tracking-tight text-[#141210]">
+                    <div className="text-[14.5px] font-semibold tracking-tight text-[#141210]">
                       Paste a screenshot or the text of the post
                     </div>
 
-                    <div className="text-sm text-[#6A665C]">
+                    <div className="text-xs text-[#6A665C]">
                       Press{' '}
-                      <kbd className="font-semibold text-xs bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
+                      <kbd className="font-semibold text-[11px] bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
                         Ctrl
                       </kbd>{' '}
                       +{' '}
-                      <kbd className="font-semibold text-xs bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
+                      <kbd className="font-semibold text-[11px] bg-white border border-[#DDD8CA] border-b-2 rounded px-1.5 py-0.5 text-[#141210]">
                         V
                       </kbd>{' '}
                       &nbsp;or&nbsp;{' '}
@@ -833,9 +833,9 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
               </div>
 
               {/* Style Chips & Primary Action */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-sm text-[#6A665C] mr-1 font-medium">Style</span>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs text-[#6A665C] mr-1 font-medium">Style</span>
                   {PITCH_STYLE_OPTIONS.map((styleOpt) => {
                     const isSelected = pitchStyle === styleOpt.id;
                     return (
@@ -843,7 +843,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                         key={styleOpt.id}
                         type="button"
                         onClick={() => setPitchStyle(styleOpt.id)}
-                        className={`h-[34px] px-3.5 rounded-full border text-xs sm:text-[13px] font-medium transition cursor-pointer ${
+                        className={`h-8 px-3 rounded-full border text-xs font-medium transition cursor-pointer ${
                           isSelected
                             ? 'bg-[#141210] border-[#141210] text-white font-semibold'
                             : 'bg-white border-[#E5E0D2] text-[#5A564D] hover:bg-[#F6F3EA]'
@@ -857,7 +857,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenCustomizer}
-                    className="text-xs sm:text-[13px] text-[#141210] font-medium hover:underline ml-1 cursor-pointer bg-transparent border-0"
+                    className="text-xs text-[#141210] font-medium hover:underline ml-1 cursor-pointer bg-transparent border-0"
                   >
                     Teach it your style {customInstructions.trim() ? '(configured)' : ''}
                   </button>
@@ -867,7 +867,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   type="button"
                   onClick={() => handleExtractAndDraft()}
                   disabled={isExtracting || (!selectedFile && !pastedText.trim())}
-                  className={`h-[46px] px-7 rounded-xl font-semibold text-sm sm:text-[15px] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap shrink-0 ${
+                  className={`h-9 px-5 rounded-lg font-semibold text-[13px] transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                     isExtracting || (!selectedFile && !pastedText.trim())
                       ? 'bg-amber-300 text-[#141210]/50 cursor-not-allowed'
                       : 'bg-[#F5B400] hover:bg-[#E5A700] text-[#141210]'
@@ -875,7 +875,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                 >
                   {isExtracting ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin text-[#141210]" />
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#141210]" />
                       <span>{extractStep}</span>
                     </>
                   ) : (
@@ -886,8 +886,8 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
 
               {/* Notice Banner: No Resume */}
               {!profile?.hasResume && (
-                <div className="mt-4 bg-[#FFF8E1] border border-[#F3E2A6] rounded-xl p-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="text-sm">
+                <div className="mt-3 bg-[#FFF8E1] border border-[#F3E2A6] rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="text-xs sm:text-[13px]">
                     <b className="font-semibold text-[#141210]">No resume yet.</b>{' '}
                     <span className="text-[#6A665C]">
                       Your emails will sound generic until it mentions your real projects.
@@ -896,7 +896,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   <button
                     type="button"
                     onClick={onNavigateToSettings}
-                    className="h-9 px-4 rounded-lg bg-[#141210] border border-[#141210] text-white font-semibold text-xs sm:text-sm hover:bg-stone-800 transition cursor-pointer self-start sm:self-auto shrink-0"
+                    className="h-8 px-3.5 rounded-lg bg-[#141210] border border-[#141210] text-white font-semibold text-xs hover:bg-stone-800 transition cursor-pointer self-start sm:self-auto shrink-0"
                   >
                     Add resume
                   </button>
@@ -1207,32 +1207,32 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
               </div>
 
               {/* Email Body */}
-              <div className="p-5">
+              <div className="p-4">
                 <textarea
                   value={draft.emailBody}
                   onChange={(e) => setDraft({ ...draft, emailBody: e.target.value })}
-                  rows={9}
-                  className="w-full text-[15px] leading-relaxed text-[#141210] focus:outline-none resize-y font-sans bg-transparent"
+                  rows={8}
+                  className="w-full text-[13.5px] leading-relaxed text-[#141210] focus:outline-none resize-y font-sans bg-transparent"
                 />
               </div>
 
               {/* Footer Actions */}
-              <div className="py-3.5 px-5 border-t border-[#F1EEE5] bg-[#FBFAF7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
+              <div className="py-3 px-4 border-t border-[#F1EEE5] bg-[#FBFAF7] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleSendSingleEmail}
                     disabled={isSending}
-                    className="h-[46px] px-7 rounded-xl bg-[#F5B400] hover:bg-[#E5A700] text-[#141210] font-semibold text-sm sm:text-[15px] transition flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="h-9 px-5 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-[#141210] font-semibold text-xs sm:text-[13px] transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     {isSending ? (
                       <>
-                        <RefreshCw className="w-4 h-4 animate-spin text-[#141210]" />
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#141210]" />
                         <span>Sending...</span>
                       </>
                     ) : (
                       <>
-                        <Send className="w-4 h-4 text-[#141210]" />
+                        <Send className="w-3.5 h-3.5 text-[#141210]" />
                         <span>Send email</span>
                       </>
                     )}
@@ -1241,16 +1241,16 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   <button
                     type="button"
                     onClick={handleCopyPitch}
-                    className="h-[46px] px-5 rounded-xl border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#141210] font-semibold text-sm transition flex items-center gap-2 cursor-pointer"
+                    className="h-9 px-4 rounded-lg border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#141210] font-semibold text-xs transition flex items-center gap-1.5 cursor-pointer"
                   >
                     {isCopied ? (
                       <>
-                        <Check className="w-4 h-4 text-emerald-600" />
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
                         <span className="text-emerald-700">Copied!</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-4 h-4 text-[#5A564D]" />
+                        <Copy className="w-3.5 h-3.5 text-[#5A564D]" />
                         <span>Copy</span>
                       </>
                     )}
@@ -1260,7 +1260,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenInGmailWeb}
-                    className="h-[46px] px-4 rounded-xl border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#5A564D] hover:text-[#141210] font-medium text-xs sm:text-sm transition flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-lg border border-[#DDD8CA] bg-white hover:bg-[#F6F3EA] text-[#5A564D] hover:text-[#141210] font-medium text-xs transition flex items-center gap-1.5 cursor-pointer"
                     title="Open in Gmail compose window"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
