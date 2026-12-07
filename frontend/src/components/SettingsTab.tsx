@@ -67,7 +67,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
   return (
     <div className="max-w-xl mx-auto space-y-7 pb-24">
       {/* Platform Status Ribbon */}
-      <div className="bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 border border-stone-800 rounded-2xl p-5 text-white shadow-sm space-y-2">
+      <div className="bg-[#18181B] border border-[#27272A] rounded-2xl p-5 text-white space-y-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-amber-400" />
           <span className="text-xs font-bold uppercase tracking-wider text-amber-400">

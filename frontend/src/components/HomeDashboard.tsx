@@ -92,7 +92,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
     [userPrefix, liveListings]
   );
 
-  // Live open roles sorted newest first (<48h fresh roles on top)
+  // Live open roles sorted by student batch relevance then newest (<48h fresh roles on top)
+  const preferredBatch = profile?.targetBatch || 2027;
   const openRoles = useMemo(() => {
     return liveListings
       .filter(
@@ -105,9 +106,12 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         const aFresh = a.isUrgentFresh || a.hoursOld <= 48 ? 1 : 0;
         const bFresh = b.isUrgentFresh || b.hoursOld <= 48 ? 1 : 0;
         if (bFresh !== aFresh) return bFresh - aFresh;
+        const aStudent = a.eligibleBatches.some((yr) => yr >= 2025 || yr === preferredBatch) ? 1 : 0;
+        const bStudent = b.eligibleBatches.some((yr) => yr >= 2025 || yr === preferredBatch) ? 1 : 0;
+        if (bStudent !== aStudent) return bStudent - aStudent;
         return a.hoursOld - b.hoursOld;
       });
-  }, [liveListings, archivedIdSet, appliedIdSet]);
+  }, [liveListings, archivedIdSet, appliedIdSet, preferredBatch]);
 
   const freshRoles = useMemo(
     () => openRoles.filter((item) => item.isUrgentFresh || item.hoursOld <= 48),
@@ -454,7 +458,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {/* Card 1: Openings */}
           <button
             onClick={() => onNavigate('live')}
-            className="bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] hover:bg-[#FAFAFA] rounded-[10px] p-5 text-left transition-all cursor-pointer shadow-xs group"
+            className="bg-white border border-[#E4E4E7] hover:border-[#18181B] rounded-[10px] p-5 text-left transition-colors cursor-pointer group"
           >
             <div className="text-[32px] font-bold tracking-tight text-[#18181B] leading-none mb-1.5 font-mono">
               {totalOpenings}
@@ -471,7 +475,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {/* Card 2: Companies hiring now */}
           <button
             onClick={() => onNavigate('cycles')}
-            className="bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] hover:bg-[#FAFAFA] rounded-[10px] p-5 text-left transition-all cursor-pointer shadow-xs group"
+            className="bg-white border border-[#E4E4E7] hover:border-[#18181B] rounded-[10px] p-5 text-left transition-colors cursor-pointer group"
           >
             <div className="text-[32px] font-bold tracking-tight text-[#18181B] leading-none mb-1.5 font-mono">
               {hiringStats.openNow}
@@ -488,7 +492,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {/* Card 3: Hackathons open */}
           <button
             onClick={() => onNavigate('hackathons')}
-            className="bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] hover:bg-[#FAFAFA] rounded-[10px] p-5 text-left transition-all cursor-pointer shadow-xs group"
+            className="bg-white border border-[#E4E4E7] hover:border-[#18181B] rounded-[10px] p-5 text-left transition-colors cursor-pointer group"
           >
             <div className="text-[32px] font-bold tracking-tight text-[#18181B] leading-none mb-1.5 font-mono">
               {hackathonStats.displayCount}
@@ -505,7 +509,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           {/* Card 4: Programs open */}
           <button
             onClick={() => onNavigate('programs')}
-            className="bg-white border border-[#E4E4E7] hover:border-[#D4D4D8] hover:bg-[#FAFAFA] rounded-[10px] p-5 text-left transition-all cursor-pointer shadow-xs group"
+            className="bg-white border border-[#E4E4E7] hover:border-[#18181B] rounded-[10px] p-5 text-left transition-colors cursor-pointer group"
           >
             <div className="text-[32px] font-bold tracking-tight text-[#18181B] leading-none mb-1.5 font-mono">
               {programStats.displayCount}

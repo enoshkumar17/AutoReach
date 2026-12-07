@@ -390,7 +390,7 @@ export default function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#f6f7f9] flex flex-col items-center justify-center font-sans select-none">
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center font-sans select-none">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-pulse flex items-center justify-center">
             <AutoReachLogo size="md" variant="full" theme="light" />
@@ -404,8 +404,14 @@ export default function App() {
     );
   }
 
+  const isSplitScrollView = activeTab === 'live';
+
   return (
-    <div className="min-h-screen bg-[#f6f7f9] text-stone-900 flex flex-col font-sans">
+    <div
+      className={`min-h-screen bg-white text-[#18181B] flex flex-col md:flex-row font-sans ${
+        isSplitScrollView ? 'lg:h-screen lg:overflow-hidden' : ''
+      }`}
+    >
       <Navbar
         activeTab={activeTab}
         setActiveTab={handleTabChange}
@@ -417,52 +423,55 @@ export default function App() {
           setIsAuthModalOpen(true);
         }}
         onLogout={handleLogout}
+        unreadCount={unreadCount}
+        onOpenNotifications={() => {
+          if (!user) {
+            setAuthModalMode('login');
+            setIsAuthModalOpen(true);
+          } else {
+            setIsNotificationOpen(true);
+          }
+        }}
       />
 
-      <main className="flex-1 max-w-[1350px] w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-16">
-        
-        {/* Guest Welcome Banner */}
-        {!user && (
-          <div className="mb-6 p-4 rounded-2xl bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-stone-800 shadow-md">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-xl bg-[#141210] border border-stone-700/80 flex items-center justify-center shrink-0 p-1.5 shadow-sm">
-                <AutoReachLogo size="sm" variant="icon" />
+      <div className={`flex-1 min-w-0 flex flex-col bg-white ${isSplitScrollView ? 'lg:h-screen lg:overflow-hidden' : ''}`}>
+        <main
+          className={`flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-8 pt-6 ${
+            isSplitScrollView
+              ? 'pb-4 flex flex-col lg:min-h-0 lg:overflow-hidden'
+              : 'pb-16'
+          }`}
+        >
+          {/* Guest Welcome Banner (Flat warm cream, zero gradients) */}
+          {!user && (
+            <div className="mb-5 px-4 py-3 rounded-[10px] bg-[#FFFBEB] border border-[#FDE68A] text-[#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+              <div className="text-xs sm:text-[13px] text-[#3F3F46]">
+                <b className="text-[#18181B] font-semibold mr-1.5">Save your setup &amp; match your batch:</b>
+                Create a free account to upload your resume and track cold emails in one place.
               </div>
-              <div>
-                <h3 className="font-bold text-sm text-white flex items-center gap-2">
-                  Personal Career Workspace
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold border border-emerald-500/30">
-                    Free AI Included
-                  </span>
-                </h3>
-                <p className="text-xs text-stone-300">
-                  Create your free private account to upload your resume, match opportunities for your graduation batch, and generate tailored cold email pitches in 1 click.
-                </p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  onClick={() => {
+                    setAuthModalMode('login');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-3 py-1.5 rounded-[7px] bg-white hover:bg-[#F4F4F5] border border-[#D4D4D8] text-xs font-semibold text-[#18181B] transition-colors cursor-pointer"
+                >
+                  Sign In
+                </button>
+                <button
+                  onClick={() => {
+                    setAuthModalMode('register');
+                    setIsAuthModalOpen(true);
+                  }}
+                  className="px-3.5 py-1.5 rounded-[7px] bg-[#18181B] hover:bg-[#27272A] text-xs font-semibold text-white transition-colors cursor-pointer flex items-center gap-1.5"
+                >
+                  <span>Create account</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setIsAuthModalOpen(true);
-                }}
-                className="px-3.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-xs font-semibold text-white transition-colors cursor-pointer"
-              >
-                Sign In
-              </button>
-              <button
-                onClick={() => {
-                  setAuthModalMode('register');
-                  setIsAuthModalOpen(true);
-                }}
-                className="px-4 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-xs font-bold text-stone-950 transition-colors shadow-xs cursor-pointer flex items-center gap-1.5"
-              >
-                <span>Create Private Account</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        )}
+          )}
 
         {/* 0. Dedicated Home Career Dashboard */}
         {activeTab === 'home' && (
@@ -587,11 +596,14 @@ export default function App() {
           onSuccess={handleAuthSuccess}
           initialMode={authModalMode}
         />
-      </main>
+        </main>
 
-      <footer className="border-t border-stone-200/80 bg-white py-6 text-center text-xs text-stone-400">
-        AutoReach • Autonomous Cold Outreach, Live ATS Monitoring & Placement Radar
-      </footer>
+        {!isSplitScrollView && (
+          <footer className="border-t border-[#E4E4E7] bg-white py-6 text-center text-xs text-[#71717A]">
+            AutoReach • Autonomous Cold Outreach, Live ATS Monitoring &amp; Placement Radar
+          </footer>
+        )}
+      </div>
     </div>
   );
 }

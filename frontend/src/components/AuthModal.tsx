@@ -72,7 +72,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 overflow-hidden">
         
         {/* Header Ribbon */}
-        <div className="bg-gradient-to-b from-stone-950 to-stone-900 p-6 text-white relative">
+        <div className="bg-[#18181B] p-6 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"

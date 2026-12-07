@@ -68,11 +68,7 @@ export const CompanyHiringCycles: React.FC<CompanyHiringCyclesProps> = ({
 
   return (
     <div className="space-y-6 pb-20">
-      {/* 80% Clean + 20% Enhanced Header (Matching Image 2) */}
-      <div className="bg-white border border-stone-200/90 rounded-2xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-        {/* Subtle Pastel Yellow Accent Ribbon */}
-        <div className="absolute top-0 right-0 w-44 h-44 bg-gradient-to-bl from-amber-200/35 via-yellow-100/20 to-transparent rounded-bl-full pointer-events-none" />
-
+      <div className="bg-white border border-[#E4E4E7] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-semibold border border-amber-300">
@@ -87,13 +83,15 @@ export const CompanyHiringCycles: React.FC<CompanyHiringCyclesProps> = ({
             </p>
           </div>
 
-          {/* Quick Stats Pill Block matching Image 2 */}
+          {/* Quick Stats Pill Block */}
           <div className="flex items-center gap-3 self-start md:self-auto shrink-0">
-            <div className="p-3.5 rounded-xl bg-[#fbfbfa] border border-stone-200 text-center min-w-[100px]">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-0.5">Active In Nov</span>
-              <span className="text-xl font-bold text-emerald-700">5 Companies</span>
+            <div className="p-3.5 rounded-xl bg-white border border-[#E4E4E7] text-center min-w-[100px]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-0.5">Active In {monthNames[currentMonth - 1]}</span>
+              <span className="text-xl font-bold text-emerald-700">
+                {COMPANY_HIRING_CYCLES.filter((c) => c.currentStatus === 'OPEN_NOW').length} Companies
+              </span>
             </div>
-            <div className="p-3.5 rounded-xl bg-[#fbfbfa] border border-stone-200 text-center min-w-[100px]">
+            <div className="p-3.5 rounded-xl bg-white border border-[#E4E4E7] text-center min-w-[100px]">
               <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-0.5">Next in Jan–Feb</span>
               <span className="text-xl font-bold text-amber-600">8 Companies</span>
             </div>

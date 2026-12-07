@@ -133,11 +133,7 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({
 
   return (
     <div className="space-y-6 pb-20 font-sans">
-      {/* 80% Clean SaaS Header + 20% Enhanced Warm Accent */}
-      <div className="bg-white border border-stone-200/90 rounded-2xl p-6 sm:p-8 shadow-xs relative overflow-hidden">
-        {/* Subtle Pastel Yellow Accent Ribbon Glow */}
-        <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-bl from-amber-200/35 via-yellow-100/20 to-transparent rounded-bl-full pointer-events-none" />
-
+      <div className="bg-white border border-[#E4E4E7] rounded-2xl p-6 sm:p-8 relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 text-amber-950 text-xs font-semibold border border-amber-300">
@@ -227,7 +223,7 @@ export const StudentPrograms: React.FC<StudentProgramsProps> = ({
               className="bg-white border border-stone-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md hover:border-amber-300 transition-all duration-200 flex flex-col justify-between group cursor-pointer relative overflow-hidden"
             >
               {/* Top Accent Strip on hover */}
-              <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-200 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div className="absolute top-0 left-0 right-0 h-1 bg-[#F5B400] opacity-0 group-hover:opacity-100 transition-opacity" />
 
               <div>
                 {/* 1. Header: Company Tag + Status Badge */}

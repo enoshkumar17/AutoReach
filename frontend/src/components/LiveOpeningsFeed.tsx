@@ -489,7 +489,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const selectedIsApplied = selectedJob ? appliedIdSet.has(selectedJob.id) : false;
 
   return (
-    <div className="w-full text-[#18181B] font-sans antialiased">
+    <div className="w-full text-[#18181B] font-sans antialiased flex flex-col lg:flex-1 lg:min-h-0">
       {/* Toast Notice */}
       {toast && (
         <div className="fixed bottom-6 right-6 z-50 bg-[#18181B] text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 border border-[#27272A] text-sm animate-in fade-in slide-in-from-bottom-2">
@@ -508,10 +508,10 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
         </div>
       )}
 
-      {/* 1. Header: Title, Stats & Search Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-3.5">
+      {/* 1. Compact Header: Title, Stats & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-3 shrink-0">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#18181B] mb-1.5">
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#18181B] mb-1">
             Openings
           </h1>
           <div className="text-sm text-[#71717A] flex items-center gap-2 flex-wrap">
@@ -528,21 +528,21 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="relative w-full sm:w-[280px]">
+          <div className="relative w-full sm:w-[270px]">
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search company, role or city"
               aria-label="Search openings"
-              className="h-[38px] w-full bg-white border border-[#D4D4D8] rounded-[7px] px-3.5 text-sm text-[#18181B] placeholder-[#A1A1AA] outline-none focus:border-[#18181B] focus:ring-1 focus:ring-[#18181B] transition-all"
+              className="h-[36px] w-full bg-white border border-[#D4D4D8] rounded-[7px] px-3.5 text-sm text-[#18181B] placeholder-[#A1A1AA] outline-none focus:border-[#18181B] focus:ring-1 focus:ring-[#18181B] transition-all"
             />
           </div>
 
           <button
             onClick={() => fetchLiveListings(true)}
             disabled={refreshing}
-            className="h-[38px] px-3 rounded-[7px] border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-xs font-semibold text-[#18181B] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            className="h-[36px] px-3 rounded-[7px] border border-[#D4D4D8] bg-white hover:bg-[#F4F4F5] text-xs font-semibold text-[#18181B] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
             title="Refresh ATS Scraper"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -552,12 +552,12 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
       </div>
 
       {/* 2. Filter Bar: Views (Left) & Category / Batch Chips (Right) */}
-      <div className="border-b border-[#E4E4E7] mb-4 flex flex-col md:flex-row md:items-end justify-between gap-3">
+      <div className="border-b border-[#E4E4E7] mb-3.5 flex flex-col md:flex-row md:items-end justify-between gap-2.5 shrink-0">
         {/* View Tabs */}
         <div className="flex items-center gap-6 overflow-x-auto scrollbar-none">
           <button
             onClick={() => setFeedView('active')}
-            className={`pb-2.5 font-medium text-[15px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`pb-2 font-medium text-[14.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               feedView === 'active'
                 ? 'border-[#18181B] text-[#18181B] font-semibold'
                 : 'border-transparent text-[#71717A] hover:text-[#18181B]'
@@ -568,7 +568,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
 
           <button
             onClick={() => setFeedView('applied')}
-            className={`pb-2.5 font-medium text-[15px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`pb-2 font-medium text-[14.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               feedView === 'applied'
                 ? 'border-[#18181B] text-[#18181B] font-semibold'
                 : 'border-transparent text-[#71717A] hover:text-[#18181B]'
@@ -579,7 +579,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
 
           <button
             onClick={() => setFeedView('archived')}
-            className={`pb-2.5 font-medium text-[15px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            className={`pb-2 font-medium text-[14.5px] border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
               feedView === 'archived'
                 ? 'border-[#18181B] text-[#18181B] font-semibold'
                 : 'border-transparent text-[#71717A] hover:text-[#18181B]'
@@ -590,12 +590,12 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
         </div>
 
         {/* Chips */}
-        <div className="flex items-center gap-2 pb-2.5 overflow-x-auto scrollbar-none">
+        <div className="flex items-center gap-1.5 pb-2 overflow-x-auto scrollbar-none">
           {categories.map((cat) => (
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`h-[34px] px-3.5 rounded-[7px] text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-[32px] px-3 rounded-[7px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 selectedCategory === cat.id
                   ? 'bg-[#18181B] text-white border border-[#18181B]'
                   : 'bg-white text-[#3F3F46] border border-[#D4D4D8] hover:bg-[#F4F4F5]'
@@ -605,13 +605,13 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             </button>
           ))}
 
-          <span className="w-2.5 shrink-0" />
+          <span className="w-2 shrink-0" />
 
           {batchOptions.map((b) => (
             <button
               key={b}
               onClick={() => setSelectedBatch(b)}
-              className={`h-[34px] px-3.5 rounded-[7px] text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+              className={`h-[32px] px-3 rounded-[7px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 selectedBatch === b
                   ? 'bg-[#18181B] text-white border border-[#18181B]'
                   : 'bg-white text-[#3F3F46] border border-[#D4D4D8] hover:bg-[#F4F4F5]'
@@ -623,18 +623,18 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
         </div>
       </div>
 
-      {/* 3. Split View: Departures Table (Left) + Detail Panel (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_470px] gap-5 items-start">
-        {/* Left Table: Departures Board */}
-        <div className="bg-white border border-[#E4E4E7] rounded-[10px] overflow-hidden shadow-xs">
-          {/* Header Row */}
-          <div className="grid grid-cols-[1fr_150px_84px] gap-4 items-center min-h-[38px] px-4.5 py-2 bg-[#FAFAFA] text-[#71717A] text-[12.5px] font-semibold select-none">
+      {/* 3. Dual In-Place Scrollable Split View: Left Companies List + Right Company Details */}
+      <div className="lg:flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-[1fr_450px] gap-4 items-stretch">
+        {/* Left Card: Static Header + Independent Scrollable Companies List */}
+        <div className="bg-white border border-[#E4E4E7] rounded-[10px] overflow-hidden flex flex-col lg:h-full lg:min-h-0">
+          {/* Header Row (stays fixed while list scrolls) */}
+          <div className="grid grid-cols-[1fr_140px_80px] gap-4 items-center min-h-[38px] px-4 py-2 bg-white border-b border-[#E4E4E7] text-[#71717A] text-[12.5px] font-semibold select-none shrink-0">
             <div>Company and role</div>
             <div>Location</div>
             <div className="text-right">Posted</div>
           </div>
 
-          {/* Listings Rows */}
+          {/* Scrollable Companies List */}
           {loading ? (
             <div className="py-16 text-center text-sm text-[#71717A]">
               Loading official ATS opportunities...
@@ -644,7 +644,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
               No openings match the current filters.
             </div>
           ) : (
-            <div className="divide-y divide-[#E4E4E7]">
+            <div className="divide-y divide-[#E4E4E7] lg:flex-1 lg:overflow-y-auto">
               {currentFeedListings.map((item) => {
                 const isSelected = selectedJob?.id === item.id;
                 const freshness = getFreshnessLabel(item);
@@ -654,41 +654,51 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
                   <div
                     key={item.id}
                     onClick={() => setSelectedJobId(item.id)}
-                    className={`grid grid-cols-[1fr_150px_84px] gap-4 items-center min-h-[66px] px-4.5 py-2.5 transition-colors cursor-pointer ${
+                    className={`grid grid-cols-[1fr_140px_80px] gap-4 items-center min-h-[62px] px-4 py-2.5 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#F4F4F5] border-l-4 border-l-[#18181B]'
-                        : 'hover:bg-[#FAFAFA]'
+                        ? 'bg-[#FFFBEB] border-l-4 border-l-[#F5B400]'
+                        : 'bg-white hover:bg-[#F4F4F5]/60'
                     }`}
                   >
-                    {/* Col 1: Company & Role */}
-                    <div className="pr-2">
-                      <div className="font-semibold text-[#18181B] text-[15px] flex items-center gap-2">
-                        <span>{item.company}</span>
-                        {isApplied && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-[#E4E4E7] text-[#15803D]">
-                            Applied
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[#52525B] text-sm mt-0.5 truncate">
-                        {item.title}
+                    {/* Col 1: Monogram + Company & Role */}
+                    <div className="flex items-center gap-3 min-w-0 pr-2">
+                      <span className="w-7 h-7 rounded-[6px] bg-white border border-[#E4E4E7] text-[#3F3F46] text-[10.5px] font-bold flex items-center justify-center shrink-0">
+                        {getCompanyMonogram(item.company)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#18181B] text-[14.5px] flex items-center gap-2 truncate">
+                          <span className="truncate">{item.company}</span>
+                          {isApplied && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#E4E4E7] text-[#15803D] shrink-0">
+                              Applied
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[#52525B] text-[13px] mt-0.5 truncate">
+                          {item.title}
+                        </div>
                       </div>
                     </div>
 
                     {/* Col 2: Location */}
-                    <div className="text-[#52525B] text-sm truncate">
+                    <div className="text-[#52525B] text-[13px] truncate">
                       {item.locations.join(', ') || 'India / Remote'}
                     </div>
 
                     {/* Col 3: Posted Age */}
-                    <div
-                      className={`text-right text-sm font-mono whitespace-nowrap ${
-                        freshness.isUrgent
-                          ? 'text-[#DC2626] font-bold'
-                          : 'text-[#71717A] font-medium'
-                      }`}
-                    >
-                      {freshness.text}
+                    <div className="text-right whitespace-nowrap">
+                      <div
+                        className={`text-[13px] font-mono ${
+                          freshness.isUrgent
+                            ? 'text-[#DC2626] font-bold'
+                            : 'text-[#71717A] font-medium'
+                        }`}
+                      >
+                        {freshness.text}
+                      </div>
+                      {freshness.isUrgent && (
+                        <div className="h-[2px] w-10 bg-[#DC2626] ml-auto mt-1 rounded-full" />
+                      )}
                     </div>
                   </div>
                 );
@@ -697,11 +707,11 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
           )}
         </div>
 
-        {/* Right Detail Panel (Sticky, 470px on desktop) */}
+        {/* Right Detail Panel (Independent Vertical Scrollbar) */}
         {selectedJob && roleDetails ? (
           <aside
             aria-label="Role details"
-            className="bg-white border border-[#E4E4E7] rounded-[10px] p-6 shadow-xs sticky top-[76px]"
+            className="bg-white border border-[#E4E4E7] rounded-[10px] p-5 lg:h-full lg:overflow-y-auto"
           >
             {/* Top Row: Company Monogram + Name + Hide Role link */}
             <div className="flex items-center justify-between gap-3 mb-4">
@@ -851,7 +861,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
       </div>
 
       {/* Footer Info */}
-      <div className="mt-4 text-xs text-[#71717A]">
+      <div className="pt-2.5 text-xs text-[#71717A] shrink-0">
         Showing {currentFeedListings.length} of {activeOpenCount} · Click any row to see its details.
       </div>
     </div>
