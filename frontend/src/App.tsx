@@ -406,11 +406,24 @@ export default function App() {
   }
 
   const isSplitScrollView = activeTab === 'live';
+  const isBlurredForGuest = !user && activeTab !== 'about';
+
+  const TAB_TITLES: Record<TabType, string> = {
+    home: 'Home Dashboard',
+    outreach: 'Outreach & Applications',
+    live: 'Live Openings',
+    cycles: 'Hiring Cycles',
+    hackathons: 'Hackathons',
+    programs: 'Student Programs',
+    about: 'About AutoReach',
+    profile: 'Candidate Profile & Resume',
+    settings: 'Settings & Gmail Setup',
+  };
 
   return (
     <div
       className={`min-h-screen bg-white text-[#18181B] flex flex-col md:flex-row font-sans ${
-        isSplitScrollView ? 'lg:h-screen lg:overflow-hidden' : ''
+        isSplitScrollView || isBlurredForGuest ? 'h-screen overflow-hidden' : ''
       }`}
     >
       <Navbar
@@ -437,14 +450,14 @@ export default function App() {
 
       <div className={`flex-1 min-w-0 flex flex-col bg-white ${isSplitScrollView ? 'lg:h-screen lg:overflow-hidden' : ''}`}>
         <main
-          className={`flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-8 pt-6 ${
+          className={`flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-8 pt-6 relative ${
             isSplitScrollView
               ? 'pb-4 flex flex-col lg:min-h-0 lg:overflow-hidden'
               : 'pb-16'
           }`}
         >
-          {/* Guest Welcome Banner (Flat warm cream, zero gradients) */}
-          {!user && (
+          {/* Guest Welcome Banner on About page only (keeps width identical across all tabs via scrollbar-gutter) */}
+          {!user && activeTab === 'about' && (
             <div className="mb-5 px-4 py-3 rounded-[10px] bg-[#FFFBEB] border border-[#FDE68A] text-[#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
               <div className="text-xs sm:text-[13px] text-[#3F3F46]">
                 <b className="text-[#18181B] font-semibold mr-1.5">Save your setup &amp; match your batch:</b>
@@ -473,6 +486,64 @@ export default function App() {
               </div>
             </div>
           )}
+
+          {/* Sign-In Gate Overlay for all pages except About when user is signed out */}
+          {isBlurredForGuest && (
+            <div className="fixed inset-x-0 top-14 bottom-0 md:left-[220px] md:top-0 z-30 flex items-center justify-center p-4 bg-white/45 backdrop-blur-[2px]">
+              <div className="bg-white border border-zinc-200 rounded-2xl shadow-xl max-w-md w-full p-6 sm:p-7 text-center space-y-4">
+                <div className="flex justify-center">
+                  <AutoReachLogo size="sm" showBadge={false} theme="light" />
+                </div>
+
+                <div className="space-y-1.5">
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-950">
+                    Sign in to access {TAB_TITLES[activeTab]}
+                  </h2>
+                  <p className="text-[13.5px] text-zinc-600 leading-relaxed">
+                    Create a free account or sign in to view live ATS openings, hiring timelines, personalized outreach, and email alerts.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                  <button
+                    onClick={() => {
+                      setAuthModalMode('login');
+                      setIsAuthModalOpen(true);
+                    }}
+                    className="flex-1 h-10 px-4 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-sm font-semibold text-zinc-900 transition cursor-pointer"
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    onClick={() => {
+                      setAuthModalMode('register');
+                      setIsAuthModalOpen(true);
+                    }}
+                    className="flex-1 h-10 px-4 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-sm font-semibold text-zinc-950 transition cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <span>Create account</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-zinc-100">
+                  <button
+                    onClick={() => setActiveTab('about')}
+                    className="text-xs font-medium text-zinc-600 hover:text-zinc-950 underline underline-offset-2 cursor-pointer bg-transparent border-0"
+                  >
+                    Learn how AutoReach works on the About page
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={`${isSplitScrollView ? 'flex-1 min-h-0 flex flex-col' : ''} ${
+              isBlurredForGuest ? 'blur-[6px] select-none pointer-events-none opacity-65' : ''
+            }`}
+            aria-hidden={isBlurredForGuest}
+          >
 
         {/* 0. Dedicated Home Career Dashboard */}
         {activeTab === 'home' && (
@@ -591,6 +662,7 @@ export default function App() {
             onConfigUpdated={(newCfg) => setEnvConfig(newCfg)}
           />
         )}
+          </div>
 
         {/* Global Notification Drawer */}
         <NotificationDrawer

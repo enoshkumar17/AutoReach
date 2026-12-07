@@ -7,6 +7,8 @@ export interface SendEmailOptions {
   subject: string;
   body: string;
   resumePath?: string | null;
+  resumeBuffer?: Buffer | null;
+  resumeFileName?: string | null;
   gmailUser?: string;
   gmailAppPassword?: string;
   inReplyTo?: string | null;
@@ -45,9 +47,15 @@ export async function sendApplicationEmail(options: SendEmailOptions) {
   const senderEmail = options.gmailUser || process.env.GMAIL_USER;
 
   const attachments: any[] = [];
-  if (options.resumePath && fs.existsSync(options.resumePath)) {
+  if (options.resumeBuffer && options.resumeBuffer.length > 0) {
     attachments.push({
-      filename: path.basename(options.resumePath),
+      filename: options.resumeFileName || 'Resume.pdf',
+      content: options.resumeBuffer,
+      contentType: 'application/pdf',
+    });
+  } else if (options.resumePath && fs.existsSync(options.resumePath)) {
+    attachments.push({
+      filename: options.resumeFileName || path.basename(options.resumePath),
       path: options.resumePath,
     });
   }

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import path from 'path';
 import { prisma } from '../prisma.js';
 import { sendApplicationEmail } from '../services/mailer.js';
 import { checkInboxForReplies } from '../services/replyDetector.js';
@@ -129,6 +130,8 @@ router.post('/send', async (req: Request, res: Response) => {
 
     const profile = await prisma.candidateProfile.findUnique({ where: { userId } });
     const resumePath = attachResume ? profile?.resumePath : null;
+    const resumeBuffer = attachResume && profile?.resumeData ? Buffer.from(profile.resumeData) : null;
+    const resumeFileName = profile?.resumeFileName || (profile?.resumePath ? path.basename(profile.resumePath) : 'Resume.pdf');
 
     // Use user's own Gmail credentials if saved, else fallback to platform
     const gmailUser = profile?.gmailUser || process.env.GMAIL_USER;
@@ -139,7 +142,9 @@ router.post('/send', async (req: Request, res: Response) => {
       to: sanitizedEmail,
       subject: emailSubject,
       body: emailBody,
-      resumePath: resumePath,
+      resumePath,
+      resumeBuffer,
+      resumeFileName,
       gmailUser,
       gmailAppPassword,
     });
@@ -259,6 +264,8 @@ ${profile?.linkedin ? `LinkedIn: ${profile.linkedin}` : ''}`;
       subject,
       body: defaultFollowupBody,
       resumePath: attachResume ? profile?.resumePath : null,
+      resumeBuffer: attachResume && profile?.resumeData ? Buffer.from(profile.resumeData) : null,
+      resumeFileName: profile?.resumeFileName || undefined,
       gmailUser,
       gmailAppPassword,
       inReplyTo: app.messageId || undefined,

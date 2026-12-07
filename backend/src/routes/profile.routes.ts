@@ -68,6 +68,19 @@ async function getUserProfile(userId: string) {
   return profile;
 }
 
+// Helper: Serialize profile without exposing raw binary resumeData blob
+function serializeProfile(profile: any) {
+  const { resumeData, ...rest } = profile;
+  const hasResume = !!(resumeData || (profile.resumePath && fs.existsSync(profile.resumePath)));
+  const resumeFileName =
+    profile.resumeFileName || (profile.resumePath ? path.basename(profile.resumePath) : null);
+  return {
+    ...rest,
+    hasResume,
+    resumeFileName,
+  };
+}
+
 // GET /api/profile
 router.get('/', async (req: Request, res: Response) => {
   try {
@@ -78,18 +91,11 @@ router.get('/', async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    const hasResume = !!(profile.resumePath && fs.existsSync(profile.resumePath));
-    const resumeFileName = profile.resumePath ? path.basename(profile.resumePath) : null;
-
     const userHasGmail = !!(profile.gmailUser && profile.gmailAppPassword);
     const platformHasGmail = !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 
     res.json({
-      profile: {
-        ...profile,
-        hasResume,
-        resumeFileName,
-      },
+      profile: serializeProfile(profile),
       projects,
       envConfig: {
         hasGeminiKey: !!process.env.GEMINI_API_KEY,
@@ -161,6 +167,8 @@ router.post('/', upload.single('resume'), async (req: Request, res: Response) =>
         } catch (_) {}
       }
       dataToUpdate.resumePath = req.file.path;
+      dataToUpdate.resumeData = fs.readFileSync(req.file.path);
+      dataToUpdate.resumeFileName = req.file.originalname || path.basename(req.file.path);
     }
 
     const updatedProfile = await prisma.candidateProfile.update({
@@ -170,11 +178,7 @@ router.post('/', upload.single('resume'), async (req: Request, res: Response) =>
 
     res.json({
       success: true,
-      profile: {
-        ...updatedProfile,
-        hasResume: !!(updatedProfile.resumePath && fs.existsSync(updatedProfile.resumePath)),
-        resumeFileName: updatedProfile.resumePath ? path.basename(updatedProfile.resumePath) : null,
-      },
+      profile: serializeProfile(updatedProfile),
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -189,10 +193,14 @@ router.post('/parse-resume', upload.single('resume'), async (req: Request, res: 
 
     let pdfBuffer: Buffer | null = null;
     let newResumePath: string | null = null;
+    let newResumeFileName: string | null = null;
 
     if (req.file) {
       pdfBuffer = fs.readFileSync(req.file.path);
       newResumePath = req.file.path;
+      newResumeFileName = req.file.originalname || path.basename(req.file.path);
+    } else if (profile.resumeData) {
+      pdfBuffer = Buffer.from(profile.resumeData);
     } else if (profile.resumePath && fs.existsSync(profile.resumePath)) {
       pdfBuffer = fs.readFileSync(profile.resumePath);
     }
@@ -215,6 +223,8 @@ router.post('/parse-resume', upload.single('resume'), async (req: Request, res: 
     if (extracted.github) updateData.github = extracted.github;
     if (extracted.portfolio) updateData.portfolio = extracted.portfolio;
     if (newResumePath) updateData.resumePath = newResumePath;
+    if (req.file && pdfBuffer) updateData.resumeData = pdfBuffer;
+    if (newResumeFileName) updateData.resumeFileName = newResumeFileName;
 
     const updatedProfile = await prisma.candidateProfile.update({
       where: { id: profile.id },
@@ -252,11 +262,7 @@ router.post('/parse-resume', upload.single('resume'), async (req: Request, res: 
       success: true,
       message: `Parsed resume successfully: updated profile & extracted ${newlyAddedProjects.length} projects.`,
       extracted,
-      profile: {
-        ...updatedProfile,
-        hasResume: !!(updatedProfile.resumePath && fs.existsSync(updatedProfile.resumePath)),
-        resumeFileName: updatedProfile.resumePath ? path.basename(updatedProfile.resumePath) : null,
-      },
+      profile: serializeProfile(updatedProfile),
       projects: allProjects,
       newlyAddedCount: newlyAddedProjects.length,
     });

@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./dev.db"
+  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -38,6 +38,8 @@ model CandidateProfile {
   github              String?
   portfolio           String?
   resumePath          String?
+  resumeFileName      String?
+  resumeData          Bytes?
   gmailUser           String?
   gmailAppPassword    String?
   createdAt           DateTime @default(now())
