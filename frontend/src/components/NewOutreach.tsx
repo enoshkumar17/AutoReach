@@ -11,6 +11,7 @@ import {
   Play,
   Trash2,
 } from 'lucide-react';
+import { getStoredToken } from '../api';
 import type {
   CandidateProfile,
   ExtractedOutreach,
@@ -117,6 +118,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
   const [quotaInfo, setQuotaInfo] = useState<QuotaInfo | null>(null);
 
   const fetchQuotaInfo = async () => {
+    if (!getStoredToken()) return;
     try {
       const res = await fetch('/api/applications');
       if (res.ok) {
@@ -865,7 +867,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
                   type="button"
                   onClick={() => handleExtractAndDraft()}
                   disabled={isExtracting || (!selectedFile && !pastedText.trim())}
-                  className={`h-[46px] px-7 rounded-xl font-semibold text-sm sm:text-[15px] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs ${
+                  className={`h-[46px] px-7 rounded-xl font-semibold text-sm sm:text-[15px] transition flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap shrink-0 ${
                     isExtracting || (!selectedFile && !pastedText.trim())
                       ? 'bg-amber-300 text-[#141210]/50 cursor-not-allowed'
                       : 'bg-[#F5B400] hover:bg-[#E5A700] text-[#141210]'

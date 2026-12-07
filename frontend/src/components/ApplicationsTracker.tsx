@@ -248,25 +248,25 @@ Best regards,`);
 
       {/* Balanced 5-Metric Summary Bar */}
       <div className="bg-white border border-zinc-200 rounded-[14px] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 tabular-nums">
-        <div className="p-4">
+        <div className="p-4 flex flex-col justify-between gap-1">
           <span className="text-xs text-zinc-500 block">Total pitches</span>
-          <div className="text-xl font-bold text-zinc-900 mt-0.5">{total}</div>
+          <div className="text-xl font-bold text-zinc-900">{total}</div>
         </div>
-        <div className="p-4">
+        <div className="p-4 flex flex-col justify-between gap-1">
           <span className="text-xs text-zinc-500 block">Awaiting reply</span>
-          <div className="text-xl font-bold text-zinc-700 mt-0.5">{sent}</div>
+          <div className="text-xl font-bold text-zinc-700">{sent}</div>
         </div>
-        <div className="p-4">
+        <div className="p-4 flex flex-col justify-between gap-1">
           <span className="text-xs text-amber-800 block">Follow-up due</span>
-          <div className="text-xl font-bold text-amber-700 mt-0.5">{followUpDue}</div>
+          <div className="text-xl font-bold text-amber-700">{followUpDue}</div>
         </div>
-        <div className="p-4">
-          <span className="text-xs text-zinc-500 block">Replies &amp; interviews</span>
-          <div className="text-xl font-bold text-emerald-700 mt-0.5">{replied + interview}</div>
+        <div className="p-4 flex flex-col justify-between gap-1">
+          <span className="text-xs text-zinc-500 block">Replies &amp; offers</span>
+          <div className="text-xl font-bold text-emerald-700">{replied + interview}</div>
         </div>
-        <div className="p-4 col-span-2 sm:col-span-1">
+        <div className="p-4 col-span-2 sm:col-span-1 flex flex-col justify-between gap-1">
           <span className="text-xs text-zinc-500 block">Response rate</span>
-          <div className="text-xl font-bold text-zinc-900 mt-0.5">{responseRate}%</div>
+          <div className="text-xl font-bold text-zinc-900">{responseRate}%</div>
         </div>
       </div>
 
