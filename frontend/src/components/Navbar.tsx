@@ -17,7 +17,7 @@ export type TabType =
   | 'cycles'
   | 'hackathons'
   | 'programs'
-  | 'tracker'
+  | 'about'
   | 'profile'
   | 'settings';
 
@@ -52,23 +52,14 @@ export const Navbar: React.FC<NavbarProps> = ({
     badge?: React.ReactNode;
   }> = [
     { id: 'home', label: 'Home' },
-    { id: 'outreach', label: 'Outreach' },
     {
-      id: 'live',
-      label: 'Openings',
-      badge: <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />,
-    },
-    { id: 'cycles', label: 'Hiring cycles' },
-    { id: 'hackathons', label: 'Hackathons' },
-    { id: 'programs', label: 'Programs' },
-    {
-      id: 'tracker',
-      label: 'Applications',
+      id: 'outreach',
+      label: 'Outreach & Apps',
       badge:
         sentCount > 0 ? (
           <span
             className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
-              activeTab === 'tracker'
+              activeTab === 'outreach'
                 ? 'bg-[#18181B] text-white'
                 : 'bg-[#F4F4F5] text-[#52525B]'
             }`}
@@ -78,12 +69,21 @@ export const Navbar: React.FC<NavbarProps> = ({
         ) : null,
     },
     {
+      id: 'live',
+      label: 'Openings',
+      badge: <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />,
+    },
+    { id: 'cycles', label: 'Hiring cycles' },
+    { id: 'hackathons', label: 'Hackathons' },
+    { id: 'programs', label: 'Programs' },
+    {
       id: 'profile',
       label: 'Profile',
       badge: !hasResume ? (
         <span className="h-2 w-2 rounded-full bg-[#F5B400]" title="Resume required" />
       ) : null,
     },
+    { id: 'about', label: 'About' },
   ];
 
   const handleSelect = (tab: TabType) => {

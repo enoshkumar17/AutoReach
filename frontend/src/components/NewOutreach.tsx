@@ -561,22 +561,22 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
     PITCH_STYLE_OPTIONS.find((s) => s.id === pitchStyle) || PITCH_STYLE_OPTIONS[0];
 
   return (
-    <div className="w-full max-w-[1100px] mx-auto py-6 px-4 sm:px-6 font-sans text-[#141210]">
+    <div className="w-full font-sans text-[#18181B]">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-1">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#141210] m-0 mb-1.5">
-            Email a recruiter
+          <h1 className="text-2xl sm:text-[26px] font-bold tracking-tight text-[#18181B] m-0 mb-1">
+            Outreach &amp; Applications
           </h1>
-          <div className="text-[#6A665C] text-sm sm:text-[15px]">
-            Paste a recruiter’s post. Get a ready-to-send email in about 10 seconds.
+          <div className="text-zinc-500 text-sm sm:text-[15px]">
+            Paste a recruiter’s post to draft and send a concise email, then track every sent pitch and follow-up below.
           </div>
         </div>
 
-        <div className="text-left sm:text-right text-xs sm:text-[13px] text-[#6A665C] shrink-0">
-          Emails today: <b className="text-[#141210] font-semibold">{quotaInfo?.sentToday ?? 0}</b> of{' '}
+        <div className="text-left sm:text-right text-xs sm:text-[13px] text-zinc-500 shrink-0 tabular-nums">
+          Emails today: <b className="text-[#18181B] font-semibold">{quotaInfo?.sentToday ?? 0}</b> of{' '}
           {quotaInfo?.dailySafeLimit || 20}
-          <div className="text-[12px] text-[#8C887B]">20 a day keeps you out of spam</div>
+          <div className="text-[12px] text-zinc-400">20 a day keeps your inbox out of spam</div>
         </div>
       </div>
 
@@ -719,7 +719,7 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
               <div
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
-                className="border-2 border-dashed border-[#E3C766] bg-[#FFFCF2] rounded-2xl min-h-[270px] p-6 flex flex-col items-center justify-center text-center gap-3 relative transition hover:border-[#D1B347]"
+                className="border-2 border-dashed border-zinc-300 bg-[#FAFAFA] rounded-2xl min-h-[210px] p-5 flex flex-col items-center justify-center text-center gap-3 relative transition hover:border-zinc-400"
               >
                 <input
                   type="file"

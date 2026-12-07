@@ -3,6 +3,7 @@ import { Navbar, type TabType } from './components/Navbar';
 import { HomeDashboard } from './components/HomeDashboard';
 import { NewOutreach } from './components/NewOutreach';
 import { ApplicationsTracker } from './components/ApplicationsTracker';
+import { AboutPage } from './components/AboutPage';
 import { ProfileManager } from './components/ProfileManager';
 import { SettingsTab } from './components/SettingsTab';
 import { LiveOpeningsFeed } from './components/LiveOpeningsFeed';
@@ -275,9 +276,9 @@ export default function App() {
     return () => clearInterval(interval);
   }, [user]);
 
-  // Silently check for new replies whenever switching to Applications tab
+  // Silently check for new replies whenever switching to combined Outreach & Applications tab
   useEffect(() => {
-    if (activeTab === 'tracker' && user) {
+    if (activeTab === 'outreach' && user) {
       fetch('/api/applications/check-replies', { method: 'POST' })
         .then((res) => res.json())
         .then((data) => {
@@ -493,18 +494,29 @@ export default function App() {
           />
         )}
 
-        {/* 1. Cold Outreach Tab */}
+        {/* 1. Unified Cold Outreach & Applications Pipeline */}
         {activeTab === 'outreach' && (
-          <NewOutreach
-            profile={profile}
-            projects={projects}
-            onApplicationSent={handleApplicationSent}
-            onNavigateToSettings={() => setActiveTab('profile')}
-            hasGeminiKey={!!envConfig?.hasGeminiKey}
-            hasGmailConfig={!!envConfig?.hasGmailConfig}
-            prefilledCompany={prefilledCompany}
-            prefilledRole={prefilledRole}
-          />
+          <div className="space-y-10">
+            <NewOutreach
+              profile={profile}
+              projects={projects}
+              onApplicationSent={handleApplicationSent}
+              onNavigateToSettings={() => setActiveTab('profile')}
+              hasGeminiKey={!!envConfig?.hasGeminiKey}
+              hasGmailConfig={!!envConfig?.hasGmailConfig}
+              prefilledCompany={prefilledCompany}
+              prefilledRole={prefilledRole}
+            />
+
+            <div className="border-t border-zinc-200 pt-8">
+              <ApplicationsTracker
+                applications={applications}
+                onStatusChange={handleStatusChange}
+                onDeleteApplication={handleDeleteApplication}
+                onApplicationsUpdated={(apps) => setApplications(apps)}
+              />
+            </div>
+          </div>
         )}
 
         {/* 2. Real-Time ATS Scraped Live Openings Tab */}
@@ -546,12 +558,18 @@ export default function App() {
           />
         )}
 
-        {/* 6. Applications Kanban / Pipeline Tracker */}
-        {activeTab === 'tracker' && (
-          <ApplicationsTracker
-            applications={applications}
-            onStatusChange={handleStatusChange}
-            onDeleteApplication={handleDeleteApplication}
+        {/* 6. About AutoReach */}
+        {activeTab === 'about' && (
+          <AboutPage
+            onNavigate={handleTabChange}
+            onOpenNotifications={() => {
+              if (!user) {
+                setAuthModalMode('login');
+                setIsAuthModalOpen(true);
+              } else {
+                setIsNotificationOpen(true);
+              }
+            }}
           />
         )}
 

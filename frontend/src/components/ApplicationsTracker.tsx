@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
 import type { Application } from '../types';
-import { Search, Mail, Calendar, Eye, Trash2, X, RefreshCw, CheckCircle2, Download, Send, Clock, LayoutGrid, List } from 'lucide-react';
+import {
+  Search,
+  Mail,
+  Calendar,
+  Eye,
+  Trash2,
+  X,
+  RefreshCw,
+  CheckCircle2,
+  Download,
+  Send,
+  Clock,
+  LayoutGrid,
+  List,
+} from 'lucide-react';
 
 interface ApplicationsTrackerProps {
   applications: Application[];
@@ -8,6 +22,15 @@ interface ApplicationsTrackerProps {
   onDeleteApplication: (id: number) => void;
   onApplicationsUpdated?: (apps: Application[]) => void;
 }
+
+const STATUS_BADGE_MAP: Record<Application['status'], { label: string; cls: string }> = {
+  DRAFT: { label: 'Draft', cls: 'bg-zinc-100 text-zinc-600 border-zinc-200' },
+  SENT: { label: 'Sent', cls: 'bg-zinc-100 text-zinc-700 border-zinc-200' },
+  FOLLOW_UP_DUE: { label: 'Follow-Up Due', cls: 'bg-[#FFF8E1] text-amber-900 border-[#F3E2A6]' },
+  REPLIED: { label: 'Replied', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  INTERVIEW: { label: 'Interview', cls: 'bg-zinc-900 text-white border-zinc-900' },
+  REJECTED: { label: 'Closed / No', cls: 'bg-rose-50 text-rose-800 border-rose-200' },
+};
 
 export const ApplicationsTracker: React.FC<ApplicationsTrackerProps> = ({
   applications,
@@ -34,12 +57,15 @@ export const ApplicationsTracker: React.FC<ApplicationsTrackerProps> = ({
   const responseRate = total > 0 ? Math.round(((replied + interview) / total) * 100) : 0;
 
   // Filtered applications
+  const q = searchTerm.toLowerCase().trim();
   const filtered = applications.filter((app) => {
     const matchesSearch =
-      app.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      app.role.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      app.recipientEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (app.recipientName && app.recipientName.toLowerCase().includes(searchTerm.toLowerCase()));
+      !q ||
+      app.companyName.toLowerCase().includes(q) ||
+      app.role.toLowerCase().includes(q) ||
+      app.recipientEmail.toLowerCase().includes(q) ||
+      (app.recipientName && app.recipientName.toLowerCase().includes(q)) ||
+      (app.notes && app.notes.toLowerCase().includes(q));
 
     const matchesStatus = statusFilter === 'ALL' || app.status === statusFilter;
     return matchesSearch && matchesStatus;
@@ -68,9 +94,9 @@ export const ApplicationsTracker: React.FC<ApplicationsTrackerProps> = ({
     const recipientSalutation = app.recipientName ? `Hi ${app.recipientName}` : `Hi ${app.companyName} Team`;
     setFollowupText(`${recipientSalutation},
 
-I wanted to quickly follow up on my note below regarding the ${app.role} opportunity. I remain very interested in contributing to ${app.companyName}'s engineering goals.
+I wanted to quickly follow up on my note below regarding the ${app.role} opportunity. I remain very interested in contributing to ${app.companyName}'s engineering team.
 
-Please let me know if you might have 5-10 minutes for a brief chat this week.
+Please let me know if you might have 5–10 minutes for a brief chat this week.
 
 Best regards,`);
   };
@@ -89,7 +115,7 @@ Best regards,`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to dispatch follow-up.');
 
-      setSyncMsg(`Follow-up sent to ${selectedAppForFollowup.recipientEmail}! Thread updated.`);
+      setSyncMsg(`Follow-up sent to ${selectedAppForFollowup.recipientEmail}. Thread updated.`);
       if (onApplicationsUpdated) {
         const refreshRes = await fetch('/api/applications');
         const refreshData = await refreshRes.json();
@@ -143,202 +169,208 @@ Best regards,`);
     downloadAnchor.remove();
   };
 
-  const getStatusBadge = (status: Application['status']) => {
-    switch (status) {
-      case 'SENT':
-        return 'bg-stone-100 text-stone-700 border-stone-200';
-      case 'FOLLOW_UP_DUE':
-        return 'bg-amber-50 text-amber-800 border-amber-200';
-      case 'REPLIED':
-        return 'bg-emerald-50 text-emerald-800 border-emerald-200';
-      case 'INTERVIEW':
-        return 'bg-purple-50 text-purple-800 border-purple-200';
-      case 'REJECTED':
-        return 'bg-rose-50 text-rose-800 border-rose-200';
-      default:
-        return 'bg-stone-100 text-stone-700 border-stone-200';
-    }
-  };
-
   return (
-    <div className="max-w-4xl mx-auto space-y-7 pb-24">
-      {/* Top Header Card & Metrics */}
-      <div className="bg-white border border-stone-200/80 rounded-xl p-6 sm:p-7 shadow-2xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-base sm:text-lg font-semibold text-stone-900">Applications Pipeline</h2>
-            <p className="text-sm text-stone-500 mt-1">
-              Tracks sent pitches, monitors incoming replies, and schedules follow-up sequences.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            {/* View Mode Switcher */}
-            <div className="flex rounded-lg bg-stone-100 p-0.5 border border-stone-200/60 mr-1">
-              <button
-                onClick={() => setViewMode('list')}
-                title="List View"
-                className={`p-1.5 rounded-md text-xs transition cursor-pointer ${
-                  viewMode === 'list' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-900'
-                }`}
-              >
-                <List className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setViewMode('kanban')}
-                title="Kanban Board View"
-                className={`p-1.5 rounded-md text-xs transition cursor-pointer ${
-                  viewMode === 'kanban' ? 'bg-white text-stone-900 shadow-2xs' : 'text-stone-500 hover:text-stone-900'
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-            </div>
-
-            <button
-              onClick={handleCheckReplies}
-              disabled={isSyncing}
-              className="px-4 py-2 rounded-lg bg-stone-100 hover:bg-stone-200/70 border border-stone-200 text-stone-800 text-sm font-medium flex items-center gap-2 transition disabled:opacity-50 cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-stone-600' : 'text-stone-500'}`} />
-              {isSyncing ? 'Checking...' : 'Check Replies'}
-            </button>
-
-            {applications.length > 0 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={handleExportCSV}
-                  title="Export outreach pipeline as CSV spreadsheet"
-                  className="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>CSV</span>
-                </button>
-                <button
-                  onClick={handleExportJson}
-                  title="Export complete outreach backup as JSON"
-                  className="px-2.5 py-2 rounded-lg bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-700 text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  <span>JSON</span>
-                </button>
-              </div>
-            )}
-          </div>
+    <section className="w-full space-y-5 font-sans text-zinc-900">
+      {/* Section Header + Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-zinc-900">
+            Your applications &amp; sent emails
+          </h2>
+          <p className="text-sm text-zinc-500 mt-0.5">
+            Track sent cold emails, reply sentiment, and 5-day threaded follow-ups in one place.
+          </p>
         </div>
 
-        {syncMsg && (
-          <div className="p-3 rounded-lg bg-stone-50 border border-stone-200 text-stone-800 text-sm flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-            <span>{syncMsg}</span>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* List / Kanban View Switcher */}
+          <div className="flex rounded-lg bg-white p-0.5 border border-zinc-200">
+            <button
+              onClick={() => setViewMode('list')}
+              title="List View"
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'list' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span>List</span>
+            </button>
+            <button
+              onClick={() => setViewMode('kanban')}
+              title="Board View"
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                viewMode === 'kanban' ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:text-zinc-900'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Board</span>
+            </button>
           </div>
-        )}
 
-        {/* Minimal Metrics Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 pt-3 border-t border-stone-100">
-          <div>
-            <span className="text-xs font-medium text-stone-500 block">Total Pitches</span>
-            <div className="text-2xl font-bold text-stone-900 mt-1">{total}</div>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-stone-500 block">Awaiting</span>
-            <div className="text-2xl font-bold text-stone-700 mt-1">{sent}</div>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-amber-700 block">Follow-Up Due</span>
-            <div className="text-2xl font-bold text-amber-700 mt-1">{followUpDue}</div>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-stone-500 block">Replies</span>
-            <div className="text-2xl font-bold text-emerald-700 mt-1">{replied}</div>
-          </div>
-          <div>
-            <span className="text-xs font-medium text-stone-500 block">Response Rate</span>
-            <div className="text-2xl font-bold text-stone-900 mt-1">{responseRate}%</div>
-          </div>
+          <button
+            onClick={handleCheckReplies}
+            disabled={isSyncing}
+            className="h-9 px-3.5 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-1.5 transition disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin text-zinc-600' : 'text-zinc-500'}`} />
+            <span>{isSyncing ? 'Checking...' : 'Check for replies'}</span>
+          </button>
+
+          {applications.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={handleExportCSV}
+                title="Export applications as CSV"
+                className="h-9 px-3 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>CSV</span>
+              </button>
+              <button
+                onClick={handleExportJson}
+                title="Export backup as JSON"
+                className="h-9 px-3 rounded-lg bg-white hover:bg-zinc-50 border border-zinc-200 text-zinc-700 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>JSON</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Filter & Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3.5">
-        <div className="relative w-full sm:w-80">
-          <Search className="h-4 w-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {syncMsg && (
+        <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-zinc-800 text-xs sm:text-sm flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{syncMsg}</span>
+        </div>
+      )}
+
+      {/* Balanced 5-Metric Summary Bar */}
+      <div className="bg-white border border-zinc-200 rounded-[14px] grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 tabular-nums">
+        <div className="p-4">
+          <span className="text-xs text-zinc-500 block">Total pitches</span>
+          <div className="text-xl font-bold text-zinc-900 mt-0.5">{total}</div>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-zinc-500 block">Awaiting reply</span>
+          <div className="text-xl font-bold text-zinc-700 mt-0.5">{sent}</div>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-amber-800 block">Follow-up due</span>
+          <div className="text-xl font-bold text-amber-700 mt-0.5">{followUpDue}</div>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-zinc-500 block">Replies &amp; interviews</span>
+          <div className="text-xl font-bold text-emerald-700 mt-0.5">{replied + interview}</div>
+        </div>
+        <div className="p-4 col-span-2 sm:col-span-1">
+          <span className="text-xs text-zinc-500 block">Response rate</span>
+          <div className="text-xl font-bold text-zinc-900 mt-0.5">{responseRate}%</div>
+        </div>
+      </div>
+
+      {/* Filter Pills + Search */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'ALL', label: 'All' },
+            { id: 'SENT', label: 'Awaiting' },
+            { id: 'FOLLOW_UP_DUE', label: 'Follow-up due' },
+            { id: 'REPLIED', label: 'Replied' },
+            { id: 'INTERVIEW', label: 'Interview' },
+            { id: 'REJECTED', label: 'Closed' },
+          ].map((st) => {
+            const active = statusFilter === st.id;
+            return (
+              <button
+                key={st.id}
+                onClick={() => setStatusFilter(st.id)}
+                className={`h-[34px] px-3.5 rounded-full text-[13px] font-medium border transition cursor-pointer ${
+                  active
+                    ? 'bg-[#18181B] border-[#18181B] text-white'
+                    : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full lg:w-[270px]">
+          <Search className="h-3.5 w-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Search company, recruiter, or role..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-white border border-stone-200 rounded-lg pl-9 pr-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 shadow-2xs"
+            className="w-full h-9 bg-white border border-zinc-200 rounded-lg pl-8 pr-3 text-[13.5px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-400"
           />
-        </div>
-
-        <div className="flex items-center gap-1.5 self-start sm:self-auto text-sm flex-wrap">
-          {['ALL', 'SENT', 'FOLLOW_UP_DUE', 'REPLIED', 'INTERVIEW', 'REJECTED'].map((st) => (
-            <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
-                statusFilter === st
-                  ? 'bg-stone-900 text-stone-50 shadow-2xs'
-                  : 'text-stone-600 hover:text-stone-900 bg-white border border-stone-200'
-              }`}
-            >
-              {st === 'FOLLOW_UP_DUE' ? 'FOLLOW-UP' : st}
-            </button>
-          ))}
         </div>
       </div>
 
-      {/* KANBAN BOARD VIEW */}
+      {/* KANBAN VIEW */}
       {viewMode === 'kanban' ? (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {[
             { id: 'SENT', title: 'Sent (Awaiting)', items: filtered.filter((a) => a.status === 'SENT') },
             { id: 'FOLLOW_UP_DUE', title: 'Follow-Up Due', items: filtered.filter((a) => a.status === 'FOLLOW_UP_DUE') },
             { id: 'REPLIED', title: 'Replies / Q&A', items: filtered.filter((a) => a.status === 'REPLIED') },
-            { id: 'INTERVIEW', title: 'Interviews 🎉', items: filtered.filter((a) => a.status === 'INTERVIEW') },
+            { id: 'INTERVIEW', title: 'Interviews', items: filtered.filter((a) => a.status === 'INTERVIEW') },
           ].map((col) => (
-            <div key={col.id} className="bg-[#faf9f6]/70 border border-stone-200 rounded-xl p-3.5 space-y-3">
-              <div className="flex items-center justify-between pb-1 border-b border-stone-200/60">
-                <span className="text-xs font-semibold text-stone-800">{col.title}</span>
-                <span className="text-xs px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-700 font-medium">
+            <div key={col.id} className="bg-white border border-zinc-200 rounded-[14px] p-3.5 space-y-3">
+              <div className="flex items-center justify-between pb-2 border-b border-zinc-100">
+                <span className="text-xs font-semibold text-zinc-800">{col.title}</span>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 font-medium">
                   {col.items.length}
                 </span>
               </div>
 
               <div className="space-y-2.5">
                 {col.items.length === 0 ? (
-                  <p className="text-xs text-stone-400 text-center py-4">Empty</p>
+                  <p className="text-xs text-zinc-400 text-center py-6">None here</p>
                 ) : (
                   col.items.map((app) => (
                     <div
                       key={app.id}
-                      className="bg-white border border-stone-200/90 rounded-lg p-3 shadow-2xs space-y-1.5"
+                      className="bg-white border border-zinc-200 hover:border-zinc-300 rounded-lg p-3 space-y-1.5 transition"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-xs text-stone-900">{app.companyName}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-xs text-zinc-900 truncate">
+                          {app.companyName}
+                        </span>
                         {app.sentiment === 'INTERVIEW' && (
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 font-medium">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200 shrink-0">
                             Invite
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-stone-500 truncate">{app.role}</p>
+                      <p className="text-xs text-zinc-500 truncate">{app.role}</p>
+                      <p className="text-[11px] font-mono text-zinc-400 truncate">
+                        {app.recipientName ? `${app.recipientName} · ` : ''}
+                        {app.recipientEmail}
+                      </p>
 
-                      <div className="flex items-center justify-between pt-1 text-[11px] text-stone-400">
-                        <span>{new Date(app.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                      <div className="flex items-center justify-between pt-1.5 border-t border-zinc-100 text-[11px] text-zinc-400">
+                        <span>
+                          {new Date(app.createdAt).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </span>
                         <div className="flex items-center gap-1">
                           <button
                             onClick={() => handleOpenFollowupModal(app)}
                             title="Send follow-up"
-                            className="p-1 text-stone-500 hover:text-stone-900"
+                            className="p-1 text-zinc-500 hover:text-zinc-900 cursor-pointer"
                           >
                             <Send className="h-3 w-3" />
                           </button>
                           <button
                             onClick={() => setSelectedAppForView(app)}
                             title="View email"
-                            className="p-1 text-stone-500 hover:text-stone-900"
+                            className="p-1 text-zinc-500 hover:text-zinc-900 cursor-pointer"
                           >
                             <Eye className="h-3 w-3" />
                           </button>
@@ -353,159 +385,168 @@ Best regards,`);
         </div>
       ) : (
         /* LIST VIEW */
-        filtered.length === 0 ? (
-          <div className="bg-white border border-stone-200/80 rounded-xl p-12 text-center text-sm text-stone-400 shadow-xs">
-            No applications matching this filter.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((app) => (
-              <div
-                key={app.id}
-                className="bg-white border border-stone-200/80 hover:border-stone-300 rounded-xl p-5 transition shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <span className="font-semibold text-sm sm:text-base text-stone-900">{app.companyName}</span>
-                    <span className="text-sm text-stone-500">• {app.role}</span>
-                    <span
-                      className={`text-xs px-2.5 py-0.5 rounded-md font-medium border ${getStatusBadge(
-                        app.status
-                      )}`}
-                    >
-                      {app.status === 'FOLLOW_UP_DUE' ? 'Follow-Up Due' : app.status}
-                    </span>
+        <div className="bg-white border border-zinc-200 rounded-[14px] overflow-hidden">
+          {filtered.length === 0 ? (
+            <div className="py-12 px-5 text-center">
+              <p className="text-sm font-semibold text-zinc-900 mb-1">
+                {applications.length === 0 ? 'No emails or applications logged yet' : 'No matching applications'}
+              </p>
+              <p className="text-xs sm:text-[13px] text-zinc-500 max-w-md mx-auto leading-relaxed">
+                {applications.length === 0
+                  ? 'Emails you draft and send above automatically show up here. We surface follow-up reminders after 5 days without a reply, and let you inspect threads, update status, or export CSV/JSON.'
+                  : 'Try clearing your search box or switching the status filter above.'}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-zinc-100">
+              {filtered.map((app) => {
+                const badge = STATUS_BADGE_MAP[app.status] || STATUS_BADGE_MAP.SENT;
+                return (
+                  <div
+                    key={app.id}
+                    className="p-4 sm:px-5 hover:bg-[#FFFBEB] transition flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span className="font-semibold text-sm text-zinc-900">{app.companyName}</span>
+                        <span className="text-sm text-zinc-500">· {app.role}</span>
+                        <span className={`text-[11.5px] px-2.5 py-0.5 rounded-md font-medium border ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        {app.sentiment === 'INTERVIEW' && (
+                          <span className="text-[11.5px] px-2 py-0.5 rounded-md font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            Interview Signal
+                          </span>
+                        )}
+                      </div>
 
-                    {/* AI Sentiment Badge */}
-                    {app.sentiment === 'INTERVIEW' && (
-                      <span className="text-xs px-2 py-0.5 rounded-md font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        🎉 Interview Offer
-                      </span>
-                    )}
+                      <div className="flex items-center gap-3.5 text-xs text-zinc-500 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-zinc-700">
+                          <Mail className="h-3.5 w-3.5 text-zinc-400" />
+                          {app.recipientName ? `${app.recipientName} <${app.recipientEmail}>` : app.recipientEmail}
+                        </span>
+
+                        <span className="inline-flex items-center gap-1 text-zinc-400">
+                          <Calendar className="h-3.5 w-3.5" />
+                          {new Date(app.createdAt).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                        </span>
+
+                        {app.followUpCount && app.followUpCount > 0 ? (
+                          <span className="text-zinc-500 font-medium">
+                            · {app.followUpCount} follow-up{app.followUpCount > 1 ? 's' : ''} sent
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {app.notes && (
+                        <p className="text-xs text-zinc-700 bg-zinc-50 px-3 py-1.5 rounded-lg border border-zinc-200 max-w-2xl truncate font-mono">
+                          {app.notes}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                      <button
+                        onClick={() => handleOpenFollowupModal(app)}
+                        title="Send threaded follow-up bump"
+                        className="h-8 px-3 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-800 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Clock className="h-3.5 w-3.5 text-zinc-500" />
+                        <span>Follow-Up</span>
+                      </button>
+
+                      <select
+                        value={app.status}
+                        onChange={(e) => onStatusChange(app.id, e.target.value as Application['status'])}
+                        aria-label={`Status for ${app.companyName}`}
+                        className="h-8 rounded-lg bg-white border border-zinc-200 text-xs text-zinc-800 px-2.5 focus:outline-none focus:border-zinc-400 cursor-pointer"
+                      >
+                        <option value="SENT">Sent (Awaiting)</option>
+                        <option value="FOLLOW_UP_DUE">Follow-Up Due</option>
+                        <option value="REPLIED">Replied</option>
+                        <option value="INTERVIEW">Interview</option>
+                        <option value="REJECTED">Soft Rejection</option>
+                      </select>
+
+                      <button
+                        onClick={() => setSelectedAppForView(app)}
+                        title="View sent email"
+                        className="h-8 w-8 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-600 inline-flex items-center justify-center transition cursor-pointer"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
+
+                      <button
+                        onClick={() => onDeleteApplication(app.id)}
+                        title="Delete record"
+                        className="h-8 w-8 rounded-lg bg-white hover:bg-rose-50 border border-zinc-200 text-zinc-400 hover:text-rose-700 hover:border-rose-200 inline-flex items-center justify-center transition cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="flex items-center gap-3.5 text-xs sm:text-sm text-stone-500 flex-wrap">
-                    <span className="flex items-center gap-1.5 font-mono text-stone-700">
-                      <Mail className="h-3.5 w-3.5 text-stone-400" />
-                      {app.recipientEmail}
-                    </span>
-
-                    <span className="flex items-center gap-1 text-stone-400">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {new Date(app.createdAt).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                      })}
-                    </span>
-
-                    {app.followUpCount && app.followUpCount > 0 ? (
-                      <span className="text-stone-500 text-xs">
-                        • {app.followUpCount} follow-up(s) sent
-                      </span>
-                    ) : null}
-                  </div>
-
-                  {/* Notes / reply snippet */}
-                  {app.notes && (
-                    <p className="text-xs text-stone-700 bg-stone-50 px-3 py-1.5 rounded-md border border-stone-200/70 mt-1.5 max-w-xl truncate font-mono">
-                      {app.notes}
-                    </p>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  {/* 1-Click Follow-Up Action Button */}
-                  <button
-                    onClick={() => handleOpenFollowupModal(app)}
-                    title="Send threaded follow-up bump"
-                    className="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-xs font-medium flex items-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Clock className="h-3.5 w-3.5 text-stone-500" />
-                    <span>Follow-Up</span>
-                  </button>
-
-                  <select
-                    value={app.status}
-                    onChange={(e) => onStatusChange(app.id, e.target.value as Application['status'])}
-                    className="rounded-lg bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-700 px-2.5 py-1.5 focus:outline-none focus:border-stone-400 cursor-pointer"
-                  >
-                    <option value="SENT">Sent (Awaiting)</option>
-                    <option value="FOLLOW_UP_DUE">Follow-Up Due</option>
-                    <option value="REPLIED">Replied</option>
-                    <option value="INTERVIEW">Interview</option>
-                    <option value="REJECTED">Soft Rejection</option>
-                  </select>
-
-                  <button
-                    onClick={() => setSelectedAppForView(app)}
-                    title="View sent email"
-                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 transition cursor-pointer"
-                  >
-                    <Eye className="h-4 w-4" />
-                  </button>
-
-                  <button
-                    onClick={() => onDeleteApplication(app.id)}
-                    title="Delete record"
-                    className="p-1.5 rounded-lg bg-stone-100 hover:bg-rose-100 text-stone-400 hover:text-rose-700 transition cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Follow-Up Composer Modal */}
       {selectedAppForFollowup && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-stone-200 rounded-xl max-w-xl w-full p-6 space-y-4 shadow-lg animate-in fade-in">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div
+          className="fixed inset-0 z-50 bg-zinc-900/50 flex items-center justify-center p-4"
+          onClick={() => setSelectedAppForFollowup(null)}
+        >
+          <div
+            className="bg-white border border-zinc-200 rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <div>
-                <h3 className="font-semibold text-stone-900 text-base">
-                  Send Threaded Follow-Up
-                </h3>
-                <p className="text-xs text-stone-500 font-mono mt-0.5">
+                <h3 className="font-semibold text-zinc-900 text-base">Send Threaded Follow-Up</h3>
+                <p className="text-xs text-zinc-500 font-mono mt-0.5">
                   To: {selectedAppForFollowup.recipientEmail} ({selectedAppForFollowup.companyName})
                 </p>
               </div>
               <button
                 onClick={() => setSelectedAppForFollowup(null)}
-                className="text-stone-400 hover:text-stone-700 cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-700 cursor-pointer p-1"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="text-xs text-stone-500 bg-stone-50 p-2.5 rounded-lg border border-stone-200/80">
-              This follow-up nests directly in the same conversation thread in the recruiter's Gmail.
+            <div className="text-xs text-zinc-600 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">
+              Replies directly inside the original email thread in the recruiter&apos;s inbox.
             </div>
 
             <textarea
               rows={7}
               value={followupText}
               onChange={(e) => setFollowupText(e.target.value)}
-              className="w-full rounded-xl bg-[#faf9f6]/40 border border-stone-200 p-3.5 text-sm text-stone-900 focus:outline-none focus:border-stone-400 font-sans leading-relaxed"
+              className="w-full rounded-xl bg-white border border-zinc-200 p-3.5 text-sm text-zinc-900 focus:outline-none focus:border-zinc-400 font-sans leading-relaxed"
             />
 
             <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-stone-400">Resume PDF will be attached</span>
+              <span className="text-xs text-zinc-400">Your uploaded resume PDF will be attached</span>
 
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setSelectedAppForFollowup(null)}
-                  className="px-4 py-2 rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200 text-sm font-medium cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 text-xs sm:text-sm font-medium cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleSendFollowup}
                   disabled={isSendingFollowup}
-                  className="px-5 py-2 rounded-lg bg-stone-900 text-stone-50 hover:bg-stone-800 text-sm font-medium flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-zinc-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   {isSendingFollowup ? (
                     <>
@@ -525,40 +566,46 @@ Best regards,`);
         </div>
       )}
 
-      {/* View Email Modal */}
+      {/* View Sent Email Modal */}
       {selectedAppForView && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-stone-200 rounded-xl max-w-2xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col shadow-lg">
-            <div className="flex items-center justify-between border-b border-stone-100 pb-3.5">
+        <div
+          className="fixed inset-0 z-50 bg-zinc-900/50 flex items-center justify-center p-4"
+          onClick={() => setSelectedAppForView(null)}
+        >
+          <div
+            className="bg-white border border-zinc-200 rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[85vh] flex flex-col shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3.5">
               <div>
-                <h3 className="font-semibold text-stone-900 text-base">
+                <h3 className="font-semibold text-zinc-900 text-base">
                   Application to {selectedAppForView.companyName}
                 </h3>
-                <p className="text-xs text-stone-500 font-mono mt-0.5">
+                <p className="text-xs text-zinc-500 font-mono mt-0.5">
                   To: {selectedAppForView.recipientEmail}
                 </p>
               </div>
               <button
                 onClick={() => setSelectedAppForView(null)}
-                className="text-stone-400 hover:text-stone-700 cursor-pointer"
+                className="text-zinc-400 hover:text-zinc-700 cursor-pointer p-1"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="text-sm bg-stone-50 p-3 rounded-lg border border-stone-200/80">
-              <span className="text-stone-500 font-medium">Subject: </span>
-              <span className="text-stone-900 font-medium">{selectedAppForView.emailSubject}</span>
+            <div className="text-sm bg-zinc-50 p-3 rounded-lg border border-zinc-200">
+              <span className="text-zinc-500 font-medium">Subject: </span>
+              <span className="text-zinc-900 font-medium">{selectedAppForView.emailSubject}</span>
             </div>
 
-            <div className="flex-1 overflow-y-auto bg-stone-50/50 p-4 rounded-lg border border-stone-200/80 text-sm text-stone-800 whitespace-pre-wrap font-sans leading-relaxed">
+            <div className="flex-1 overflow-y-auto bg-white p-4 rounded-lg border border-zinc-200 text-sm text-zinc-800 whitespace-pre-wrap font-sans leading-relaxed">
               {selectedAppForView.emailBody}
             </div>
 
             <div className="flex justify-end pt-2">
               <button
                 onClick={() => setSelectedAppForView(null)}
-                className="px-4 py-2 rounded-lg bg-stone-900 text-stone-50 hover:bg-stone-800 text-sm font-medium cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-[#18181B] text-white hover:bg-black text-xs sm:text-sm font-medium cursor-pointer"
               >
                 Close
               </button>
@@ -566,6 +613,6 @@ Best regards,`);
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };
