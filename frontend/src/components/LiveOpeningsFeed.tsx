@@ -287,6 +287,19 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const archivedIdSet = useMemo(() => new Set(archivedIds), [archivedIds]);
   const appliedIdSet = useMemo(() => new Set(appliedIds), [appliedIds]);
 
+  // Automatically remove closed/expired listings from Hidden (archivedIds) once liveListings sync
+  useEffect(() => {
+    if (liveListings.length === 0) return;
+    const openIdSet = new Set(
+      liveListings.filter((item) => item.status === 'open').map((item) => item.id)
+    );
+    setArchivedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => openIdSet.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [liveListings]);
+
   // Partition Listings
   const activeListings = useMemo(() => {
     return liveListings.filter(
@@ -299,7 +312,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   }, [liveListings, appliedIdSet]);
 
   const archivedListings = useMemo(() => {
-    return liveListings.filter((item) => archivedIdSet.has(item.id));
+    return liveListings.filter((item) => item.status === 'open' && archivedIdSet.has(item.id));
   }, [liveListings, archivedIdSet]);
 
   // Counts
