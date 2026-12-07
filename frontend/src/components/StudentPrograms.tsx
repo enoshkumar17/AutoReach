@@ -19,6 +19,7 @@ interface StudentProgramsProps {
 
 function getInitials(company: string): string {
   const words = company
+    .replace(/\s*\([^)]*\)/g, '')
     .replace(/\b(India|Global|Foundation)\b/gi, '')
     .trim()
     .split(/\s+/)

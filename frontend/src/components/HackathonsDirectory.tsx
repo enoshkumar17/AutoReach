@@ -16,10 +16,15 @@ interface HackathonsDirectoryProps {
   userId?: string;
 }
 
+function shortCompanyName(company: string): string {
+  return company
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\b(India|Global Tech|Systems)\b/gi, '')
+    .trim() || company;
+}
+
 function getInitials(company: string): string {
-  const words = company
-    .replace(/\b(India|Global|Tech|Systems)\b/gi, '')
-    .trim()
+  const words = shortCompanyName(company)
     .split(/\s+/)
     .filter(Boolean);
   if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
@@ -29,26 +34,29 @@ function getInitials(company: string): string {
 function summarizeReward(hack: HackathonItem): string {
   const r = hack.rewards;
   const lower = r.toLowerCase();
-  if (lower.includes('6-month') && lower.includes('intern')) return 'Direct 6-month internship';
-  if (lower.includes('summer') && lower.includes('analyst')) return 'Fast-track summer analyst';
-  if (lower.includes('ppi') && lower.includes('intern')) return 'Direct internship + PPI';
-  if (lower.includes('ppi')) return 'Pre-placement interview';
-  if (lower.includes('interview') || lower.includes('fast-track')) return 'Fast-track interviews';
-  if (lower.includes('full-time') || lower.includes('sde')) return 'Internship & FTE offers';
+  if (lower.includes('6-month') && lower.includes('intern')) return '6-mo Intern + PPO';
+  if (lower.includes('summer') && lower.includes('analyst')) return 'Summer Analyst Role';
+  if (lower.includes('ppi') && lower.includes('intern')) return 'Intern + Direct PPI';
+  if (lower.includes('ppi')) return 'Direct PPI Offer';
+  if (lower.includes('interview') || lower.includes('fast-track')) return 'Fast-track Interview';
+  if (lower.includes('full-time') || lower.includes('sde')) return 'Intern & FTE Offer';
+  if (r.includes('$100,000')) return '$100k Global Prize';
   const firstClause = r.split(/[\(+–]/)[0].trim();
-  return firstClause.length > 30 ? `${firstClause.slice(0, 28).trim()}...` : firstClause;
+  return firstClause.length > 22 ? `${firstClause.slice(0, 20).trim()}...` : firstClause;
 }
 
 function summarizeEligibility(hack: HackathonItem): string {
   const t = hack.targetBatches.toLowerCase();
-  if (t.includes('female') || t.includes('women')) return 'Women in engineering';
-  if (t.includes('1st') && t.includes('2nd')) return '1st & 2nd year students';
-  if (t.includes('2025') && t.includes('2027')) return '2025 – 2027 batches';
-  if (t.includes('2026') && t.includes('2027')) return '2026 – 2027 batches';
-  if (t.includes('pre-final') && t.includes('final')) return 'Pre-final & final year';
-  if (t.includes('all engineering') || t.includes('undergraduate')) return 'Engineering students';
+  if (t.includes('female') || t.includes('women')) return 'Women in tech';
+  if (t.includes('1st') && t.includes('2nd')) return '1st & 2nd year';
+  if (t.includes('2025') && t.includes('2027')) return '2025 – 2027';
+  if (t.includes('2026') && t.includes('2027')) return '2026 – 2027';
+  if (t.includes('pre-final') && t.includes('final')) return 'Pre-final & final';
+  if (t.includes('all engineering') || t.includes('undergraduate') || t.includes('engineering')) {
+    return 'All engineering';
+  }
   const clean = hack.targetBatches.split('(')[0].trim();
-  return clean.length > 26 ? 'Engineering students' : clean;
+  return clean.length > 20 ? 'All engineering' : clean;
 }
 
 function summarizeWhen(expectedMonth: string): string {
@@ -245,9 +253,9 @@ export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId
 
       {/* Linear Table Card */}
       <div className="bg-white border border-zinc-200 rounded-[14px] overflow-x-auto">
-        <div className="min-w-[920px]">
+        <div className="min-w-[760px]">
           {/* Table Header */}
-          <div className="grid grid-cols-[1.45fr_1.65fr_1.85fr_1.35fr_0.95fr_1.05fr_96px] gap-4 items-center min-h-[42px] px-5 bg-white border-b border-zinc-200 text-xs font-semibold text-zinc-500">
+          <div className="grid grid-cols-[1.15fr_1.45fr_1.35fr_1.05fr_0.85fr_0.9fr_84px] gap-3 items-center min-h-[42px] px-4 bg-white border-b border-zinc-200 text-xs font-semibold text-zinc-500">
             <div>Company</div>
             <div>Hackathon</div>
             <div>What you can win</div>
@@ -279,42 +287,42 @@ export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId
                       setActiveModalHackathon(hack);
                     }
                   }}
-                  className="grid grid-cols-[1.45fr_1.65fr_1.85fr_1.35fr_0.95fr_1.05fr_96px] gap-4 items-center min-h-[62px] px-5 border-t border-zinc-100 hover:bg-[#FFFBEB] transition cursor-pointer"
+                  className="grid grid-cols-[1.15fr_1.45fr_1.35fr_1.05fr_0.85fr_0.9fr_84px] gap-3 items-center min-h-[60px] px-4 border-t border-zinc-100 hover:bg-[#FFFBEB] transition cursor-pointer"
                 >
                   {/* Company */}
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-[30px] h-[30px] rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-600 text-[11px] font-bold flex items-center justify-center shrink-0">
                       {getInitials(hack.company)}
                     </span>
-                    <span className="font-semibold text-[14px] text-zinc-900 truncate">
-                      {hack.company}
+                    <span className="font-semibold text-[13.5px] text-zinc-900 truncate">
+                      {shortCompanyName(hack.company)}
                     </span>
                   </div>
 
                   {/* Hackathon Name */}
-                  <div className="font-semibold text-[14px] text-zinc-900 truncate">
+                  <div className="font-semibold text-[13.5px] text-zinc-900 truncate">
                     {hack.name}
                   </div>
 
                   {/* Short Tag for What You Can Win */}
                   <div className="min-w-0">
-                    <span className="inline-block max-w-full truncate px-2.5 py-1 rounded-md bg-[#FFF1C2] text-zinc-900 font-semibold text-[12.5px]">
+                    <span className="inline-block max-w-full truncate px-2.5 py-1 rounded-md bg-[#FFF1C2] text-zinc-900 font-semibold text-[12px]">
                       {summarizeReward(hack)}
                     </span>
                   </div>
 
                   {/* Short Eligibility */}
-                  <div className="text-[13.5px] text-zinc-500 truncate">
+                  <div className="text-[13px] text-zinc-500 truncate">
                     {summarizeEligibility(hack)}
                   </div>
 
                   {/* Concise Window */}
-                  <div className="text-[13.5px] text-zinc-800 whitespace-nowrap">
+                  <div className="text-[13px] text-zinc-800 whitespace-nowrap">
                     {summarizeWhen(hack.expectedMonth)}
                   </div>
 
                   {/* Status */}
-                  <div className="text-[13px] whitespace-nowrap">
+                  <div className="text-[12.5px] whitespace-nowrap">
                     {hack.status === 'OPEN_NOW' ? (
                       <span className="inline-flex items-center gap-1.5 text-emerald-700 font-semibold">
                         <span className="w-[7px] h-[7px] rounded-full bg-emerald-600 shrink-0" />
@@ -337,7 +345,7 @@ export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId
                       target="_blank"
                       rel="noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="h-9 px-4 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-zinc-950 font-semibold text-[13px] inline-flex items-center justify-center transition whitespace-nowrap"
+                      className="h-8 px-3.5 rounded-lg bg-[#F5B400] hover:bg-[#E5A700] text-zinc-950 font-semibold text-[12.5px] inline-flex items-center justify-center transition whitespace-nowrap"
                     >
                       Register
                     </a>

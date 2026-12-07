@@ -49,7 +49,10 @@ function formatShortStatus(company: CompanyHiringCycle): string {
   if (company.currentStatus === 'CLOSED_WAIT_NEXT') return 'Closed';
   const reopen = company.nextCycleReopens?.trim();
   if (!reopen) return 'Opens later';
-  return reopen.length > 20 ? `Opens ${company.primaryIntakeMonths.split(/[,/–-]/)[0].trim()}` : reopen;
+  if (reopen.toLowerCase().includes('periodic')) {
+    return `Opens ${company.primaryIntakeMonths.split('(')[0].trim()}`;
+  }
+  return reopen.length > 18 ? `Opens ${company.primaryIntakeMonths.split(/[,/–(]/)[0].trim()}` : reopen;
 }
 
 export const CompanyHiringCycles: React.FC<CompanyHiringCyclesProps> = ({
