@@ -37,10 +37,11 @@ COPY backend/package*.json ./backend/
 COPY --from=builder /app/backend/node_modules ./backend/node_modules
 COPY --from=builder /app/backend/dist ./backend/dist
 COPY --from=builder /app/backend/prisma ./backend/prisma
+COPY --from=builder /app/backend/scripts ./backend/scripts
 COPY --from=builder /app/frontend/dist ./frontend/dist
 
 # Expose server port
 EXPOSE 5000
 
-# Push database schema & start unified server
-CMD ["sh", "-c", "cd backend && npx prisma db push && npm start"]
+# Configure Prisma provider for runtime DATABASE_URL (PostgreSQL or SQLite fallback), push schema & start server
+CMD ["sh", "-c", "cd backend && node scripts/prepare-prisma.mjs && ./node_modules/.bin/prisma generate && ./node_modules/.bin/prisma db push && node dist/index.js"]
