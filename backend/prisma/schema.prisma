@@ -11,7 +11,7 @@ model User {
   id            String               @id @default(uuid())
   email         String               @unique
   passwordHash  String?
-  googleId      String?              @unique
+  googleId      String?
   avatarUrl     String?
   name          String
   role          String               @default("USER") // USER, ADMIN
@@ -23,6 +23,8 @@ model User {
   notifications Notification[]
   itemStates    UserItemState[]
   resetTokens   PasswordResetToken[]
+
+  @@index([googleId])
 }
 
 model CandidateProfile {
