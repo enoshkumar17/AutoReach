@@ -1,23 +1,26 @@
 import { prisma } from '../prisma.js';
-import { sendHtmlEmail } from './mailer.js';
+import { sendSystemEmail } from './systemMailer.js';
 import type { LiveListingItem } from './liveTracker.js';
 
-// Cache of already notified listing keys to prevent duplicate emails
-const notifiedUrls = new Set<string>();
+// Cache of already notified per-user keys during this process lifetime (persisted DB checks remain authoritative)
+const notifiedUserUrls = new Set<string>();
 
 /**
- * Preload persisted historical notifications from SQLite database into memory cache on server boot
+ * Preload persisted historical notifications from database into memory cache on server boot
  */
 export async function initNotificationDeduplication() {
   try {
     const historical = await prisma.notification.findMany({
-      select: { url: true, company: true, role: true },
+      select: { userId: true, url: true, company: true, role: true },
+      take: 2000,
+      orderBy: { createdAt: 'desc' },
     });
     for (const item of historical) {
-      if (item.url) notifiedUrls.add(item.url);
-      if (item.company && item.role) notifiedUrls.add(`${item.company}:${item.role}`);
+      const uid = item.userId || 'global';
+      if (item.url) notifiedUserUrls.add(`${uid}:${item.url}`);
+      if (item.company && item.role) notifiedUserUrls.add(`${uid}:${item.company}:${item.role}`);
     }
-    console.log(`[JobAlertEngine] Initialized deduplication cache with ${historical.length} persisted records from SQLite.`);
+    console.log(`[JobAlertEngine] Initialized deduplication cache with ${historical.length} persisted records.`);
   } catch (err: any) {
     console.warn('[JobAlertEngine] Notice preloading notifications cache:', err.message);
   }
@@ -285,6 +288,14 @@ export async function processAndNotifyListings(listings: LiveListingItem[]): Pro
       if (listing.status !== 'open') continue;
 
       for (const profile of profiles) {
+        const uidKey = profile.userId || 'global';
+        if (
+          (listing.url && notifiedUserUrls.has(`${uidKey}:${listing.url}`)) ||
+          notifiedUserUrls.has(`${uidKey}:${listing.company}:${listing.title}`)
+        ) {
+          continue;
+        }
+
         // Persisted Check: Never notify a job that this specific user already received
         const existing = await prisma.notification.findFirst({
           where: {
@@ -301,7 +312,11 @@ export async function processAndNotifyListings(listings: LiveListingItem[]): Pro
           },
         });
 
-        if (existing) continue;
+        if (existing) {
+          if (listing.url) notifiedUserUrls.add(`${uidKey}:${listing.url}`);
+          notifiedUserUrls.add(`${uidKey}:${listing.company}:${listing.title}`);
+          continue;
+        }
 
         const match = matchJobWithProfile(listing, {
           targetBatch: profile.targetBatch,
@@ -311,6 +326,8 @@ export async function processAndNotifyListings(listings: LiveListingItem[]): Pro
 
         if (match.isMatch) {
           matchedCount++;
+          if (listing.url) notifiedUserUrls.add(`${uidKey}:${listing.url}`);
+          notifiedUserUrls.add(`${uidKey}:${listing.company}:${listing.title}`);
 
           // Save in-app notification scoped to user
           const notification = await prisma.notification.create({
@@ -329,7 +346,7 @@ export async function processAndNotifyListings(listings: LiveListingItem[]): Pro
             },
           });
 
-          // Send email alert if email is available
+          // Send system alert email via dedicated transactional provider / platform SMTP
           if (profile.email) {
             try {
               const html = generateJobAlertHtml(
@@ -339,12 +356,10 @@ export async function processAndNotifyListings(listings: LiveListingItem[]): Pro
                 match.score
               );
 
-              await sendHtmlEmail({
+              await sendSystemEmail({
                 to: profile.email,
                 subject: `⚡ [Job Alert] ${listing.company} is hiring for ${listing.title} (${listing.eligibleBatchesLabel})`,
                 html,
-                gmailUser: profile.gmailUser || undefined,
-                gmailAppPassword: profile.gmailAppPassword || undefined,
               });
 
               await prisma.notification.update({
@@ -409,12 +424,10 @@ export async function sendTestJobAlert(customEmail?: string, userId?: string): P
     const matchReason = 'Eligible for Batch 2028 • Matches target role "SDE" • Verified NIT-Agartala match';
     const html = generateJobAlertHtml(sampleListing, candidateName, matchReason, 98);
 
-    await sendHtmlEmail({
+    await sendSystemEmail({
       to: recipient,
       subject: `⚡ [Test Alert] Juspay is hiring for Software Development Engineer Intern (Batch 2026–2028)`,
       html,
-      gmailUser: profile?.gmailUser || undefined,
-      gmailAppPassword: profile?.gmailAppPassword || undefined,
     });
 
     // Also record test in-app notification scoped to user
@@ -596,12 +609,10 @@ export async function sendDailyDigestAlert(
     </html>
     `;
 
-    await sendHtmlEmail({
+    await sendSystemEmail({
       to: recipient,
       subject: `☀️ [Morning Digest] ${matched.length} Verified Tech Roles for Batch ${targetBatch} (${todayDate})`,
       html: digestHtml,
-      gmailUser: profile?.gmailUser || undefined,
-      gmailAppPassword: profile?.gmailAppPassword || undefined,
     });
 
     return {

@@ -122,7 +122,17 @@ export interface EnvConfig {
   hasGeminiKey: boolean;
   hasGmailConfig: boolean;
   isPersonalGmailConfigured?: boolean;
+  gmailAuthType?: 'oauth2' | 'app_password' | 'none';
+  googleOAuthEnabled?: boolean;
   gmailUser: string;
+}
+
+export interface UserSyncState {
+  openingArchived: string[];
+  openingApplied: string[];
+  openingAppliedMeta: Record<string, { appliedAt: string; title?: string; company?: string }>;
+  hackathonRegistered: string[];
+  programRegistered: string[];
 }
 
 export interface LiveListingItem {

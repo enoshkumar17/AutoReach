@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import path from 'path';
 import fs from 'fs';
 import { decryptSecret } from '../utils/crypto.js';
+import { getGoogleOAuthConfig, getFreshGoogleAccessToken } from './googleOAuth.js';
 
 export interface SendEmailOptions {
   to: string;
@@ -12,39 +13,82 @@ export interface SendEmailOptions {
   resumeFileName?: string | null;
   gmailUser?: string;
   gmailAppPassword?: string;
+  gmailAuthType?: string | null;
+  gmailRefreshToken?: string | null;
   inReplyTo?: string | null;
   references?: string | null;
 }
 
-export function createTransporter(gmailUser?: string, gmailAppPassword?: string) {
+export async function createTransporter(
+  gmailUser?: string,
+  gmailAppPassword?: string,
+  gmailAuthType?: string | null,
+  gmailRefreshToken?: string | null
+) {
   const user = gmailUser || process.env.GMAIL_USER;
+
+  if (user && gmailAuthType === 'oauth2' && gmailRefreshToken) {
+    const accessToken = await getFreshGoogleAccessToken(gmailRefreshToken);
+    const refreshToken = decryptSecret(gmailRefreshToken);
+    const { clientId, clientSecret } = getGoogleOAuthConfig();
+
+    if (accessToken && refreshToken && clientId && clientSecret) {
+      return nodemailer.createTransport({
+        service: 'gmail',
+        auth: {
+          type: 'OAuth2',
+          user,
+          clientId,
+          clientSecret,
+          refreshToken,
+          accessToken,
+        },
+      });
+    }
+  }
+
   const pass = decryptSecret(gmailAppPassword) || process.env.GMAIL_APP_PASSWORD;
 
   if (!user || !pass) {
-    throw new Error('Gmail credentials missing. Please set GMAIL_USER and GMAIL_APP_PASSWORD.');
+    throw new Error('Gmail credentials missing. Connect Google OAuth or configure a Gmail App Password.');
   }
 
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
-      user: user,
-      pass: pass,
+      user,
+      pass,
     },
   });
 }
 
-export async function verifyEmailCredentials(gmailUser?: string, gmailAppPassword?: string): Promise<{ success: boolean; message: string }> {
+export async function verifyEmailCredentials(
+  gmailUser?: string,
+  gmailAppPassword?: string,
+  gmailAuthType?: string | null,
+  gmailRefreshToken?: string | null
+): Promise<{ success: boolean; message: string }> {
   try {
-    const transporter = createTransporter(gmailUser, gmailAppPassword);
+    const transporter = await createTransporter(
+      gmailUser,
+      gmailAppPassword,
+      gmailAuthType,
+      gmailRefreshToken
+    );
     await transporter.verify();
-    return { success: true, message: 'Gmail SMTP credentials successfully verified.' };
+    return { success: true, message: 'Gmail credentials successfully verified.' };
   } catch (error: any) {
     return { success: false, message: error.message || 'Failed to verify Gmail credentials.' };
   }
 }
 
 export async function sendApplicationEmail(options: SendEmailOptions) {
-  const transporter = createTransporter(options.gmailUser, options.gmailAppPassword);
+  const transporter = await createTransporter(
+    options.gmailUser,
+    options.gmailAppPassword,
+    options.gmailAuthType,
+    options.gmailRefreshToken
+  );
   const senderEmail = options.gmailUser || process.env.GMAIL_USER;
 
   const attachments: any[] = [];
@@ -96,10 +140,17 @@ export interface SendHtmlEmailOptions {
   text?: string;
   gmailUser?: string;
   gmailAppPassword?: string;
+  gmailAuthType?: string | null;
+  gmailRefreshToken?: string | null;
 }
 
 export async function sendHtmlEmail(options: SendHtmlEmailOptions) {
-  const transporter = createTransporter(options.gmailUser, options.gmailAppPassword);
+  const transporter = await createTransporter(
+    options.gmailUser,
+    options.gmailAppPassword,
+    options.gmailAuthType,
+    options.gmailRefreshToken
+  );
   const senderEmail = options.gmailUser || process.env.GMAIL_USER;
 
   const mailOptions = {

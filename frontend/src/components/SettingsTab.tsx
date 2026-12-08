@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, RefreshCw, CheckCircle2, AlertCircle, Eye, EyeOff, Sparkles, UserCheck } from 'lucide-react';
 import type { EnvConfig } from '../types';
+import { apiGetGoogleConnectUrl } from '../api';
 
 interface SettingsTabProps {
   envConfig: EnvConfig | null;
@@ -12,7 +13,23 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
   const [gmailPassword, setGmailPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isVerifying, setIsVerifying] = useState(false);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [resultMsg, setResultMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleConnectGoogleGmail = async () => {
+    setConnectingGoogle(true);
+    setResultMsg(null);
+    const res = await apiGetGoogleConnectUrl();
+    if (res.url) {
+      window.location.href = res.url;
+    } else {
+      setConnectingGoogle(false);
+      setResultMsg({
+        type: 'error',
+        text: res.error || 'Google Gmail OAuth is not configured on the server yet. Use a 16-character App Password below.',
+      });
+    }
+  };
 
   const handleSaveAndVerify = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +53,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
         hasGeminiKey: data.hasGeminiKey,
         hasGmailConfig: data.hasGmailConfig,
         isPersonalGmailConfigured: data.isPersonalGmailConfigured,
+        gmailAuthType: data.gmailAuthType,
+        googleOAuthEnabled: data.googleOAuthEnabled,
         gmailUser: gmailUser || envConfig?.gmailUser || '',
       });
 
@@ -83,6 +102,31 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
           <p className="text-xs sm:text-sm text-stone-500 mt-1">
             Configure your personal Gmail credentials so cold outreach emails are sent directly from your own email address to recruiters.
           </p>
+        </div>
+
+        {/* 1-Click Google Gmail OAuth2 Card */}
+        <div className="p-4 rounded-xl border border-stone-200 bg-[#faf9f6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-stone-900">1-Click Google Gmail OAuth2</span>
+              {envConfig?.gmailAuthType === 'oauth2' && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  <UserCheck className="h-3 w-3" /> OAuth Connected
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-stone-500 mt-0.5">
+              Connect Gmail securely without generating an App Password (requires <span className="font-mono">GOOGLE_CLIENT_ID</span> on server).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleConnectGoogleGmail}
+            disabled={connectingGoogle}
+            className="shrink-0 px-3.5 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-xs font-semibold text-stone-900 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+          >
+            {connectingGoogle ? 'Connecting...' : envConfig?.gmailAuthType === 'oauth2' ? 'Reconnect Google' : 'Connect Google'}
+          </button>
         </div>
 
         <form onSubmit={handleSaveAndVerify} className="space-y-5">

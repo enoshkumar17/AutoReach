@@ -16,7 +16,9 @@ import extractRoutes from './routes/extract.routes.js';
 import applicationsRoutes from './routes/applications.routes.js';
 import liveListingsRoutes from './routes/liveListings.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
-import { checkInboxForReplies } from './services/replyDetector.js';
+import userStateRoutes from './routes/userState.routes.js';
+import cronRoutes from './routes/cron.routes.js';
+import { checkAllUsersInboxesForReplies } from './services/replyDetector.js';
 import { syncLiveListings } from './services/liveTracker.js';
 import { processAndNotifyListings } from './services/jobAlertEngine.js';
 
@@ -73,6 +75,8 @@ app.use('/api/extract', extractRoutes);
 app.use('/api/applications', applicationsRoutes);
 app.use('/api/live-listings', liveListingsRoutes);
 app.use('/api/notifications', notificationsRoutes);
+app.use('/api/user-state', userStateRoutes);
+app.use('/api/cron', cronRoutes);
 
 // Production: Serve static frontend build if present
 const possibleFrontendPaths = [
@@ -96,38 +100,38 @@ if (frontendDist) {
 app.listen(PORT, () => {
   console.log(`[AutoReach API] Running smoothly at http://localhost:${PORT}`);
 
-  // Initial background ATS scan and alert dispatch 5s after startup
-  setTimeout(async () => {
-    try {
-      console.log('[JobAlertEngine] Performing startup live ATS scan & profile matching...');
-      const listings = await syncLiveListings(false);
-      const result = await processAndNotifyListings(listings);
-      console.log(`[JobAlertEngine] Startup check complete: ${result.matchedCount} matched, ${result.emailsSent} email alerts sent.`);
-    } catch (err: any) {
-      console.warn(`[JobAlertEngine] Startup scan notice: ${err.message}`);
-    }
-  }, 5000);
-
-  // Automated background live ATS scanner & email alert engine every 15 minutes
-  setInterval(async () => {
-    try {
-      console.log('[JobAlertEngine] Running periodic live ATS scan for new batch opportunities...');
-      const listings = await syncLiveListings(true);
-      const result = await processAndNotifyListings(listings);
-      if (result.matchedCount > 0) {
-        console.log(`[JobAlertEngine] Dispatched ${result.emailsSent} new job alerts (${result.matchedCount} matches).`);
-      }
-    } catch (err: any) {
-      console.warn(`[JobAlertEngine] Periodic scan notice: ${err.message}`);
-    }
-  }, 15 * 60 * 1000);
-
-  // Automated background reply checker every 60 seconds
-  setInterval(async () => {
-    if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+  if (process.env.DISABLE_WEB_BACKGROUND_JOBS !== 'true') {
+    // Initial background ATS scan and alert dispatch 5s after startup
+    setTimeout(async () => {
       try {
-        await checkInboxForReplies();
+        console.log('[JobAlertEngine] Performing startup live ATS scan & profile matching...');
+        const listings = await syncLiveListings(false);
+        const result = await processAndNotifyListings(listings);
+        console.log(`[JobAlertEngine] Startup check complete: ${result.matchedCount} matched, ${result.emailsSent} email alerts sent.`);
+      } catch (err: any) {
+        console.warn(`[JobAlertEngine] Startup scan notice: ${err.message}`);
+      }
+    }, 5000);
+
+    // Automated background live ATS scanner & email alert engine every 15 minutes
+    setInterval(async () => {
+      try {
+        console.log('[JobAlertEngine] Running periodic live ATS scan for new batch opportunities...');
+        const listings = await syncLiveListings(true);
+        const result = await processAndNotifyListings(listings);
+        if (result.matchedCount > 0) {
+          console.log(`[JobAlertEngine] Dispatched ${result.emailsSent} new job alerts (${result.matchedCount} matches).`);
+        }
+      } catch (err: any) {
+        console.warn(`[JobAlertEngine] Periodic scan notice: ${err.message}`);
+      }
+    }, 15 * 60 * 1000);
+
+    // Automated background multi-user reply checker every 5 minutes
+    setInterval(async () => {
+      try {
+        await checkAllUsersInboxesForReplies();
       } catch (_) {}
-    }
-  }, 60 * 1000);
+    }, 5 * 60 * 1000);
+  }
 });

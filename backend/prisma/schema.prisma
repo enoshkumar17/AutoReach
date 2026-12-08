@@ -8,32 +8,36 @@ datasource db {
 }
 
 model User {
-  id            String             @id @default(uuid())
-  email         String             @unique
-  passwordHash  String
+  id            String               @id @default(uuid())
+  email         String               @unique
+  passwordHash  String?
+  googleId      String?              @unique
+  avatarUrl     String?
   name          String
-  role          String             @default("USER") // USER, ADMIN
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  role          String               @default("USER") // USER, ADMIN
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
   profile       CandidateProfile?
   projects      Project[]
   applications  Application[]
   notifications Notification[]
+  itemStates    UserItemState[]
+  resetTokens   PasswordResetToken[]
 }
 
 model CandidateProfile {
-  id                  Int      @id @default(autoincrement())
-  userId              String?  @unique
-  user                User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                  Int       @id @default(autoincrement())
+  userId              String?   @unique
+  user                User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName            String
   email               String
   phone               String?
   college             String?
   degree              String?
-  targetBatch         Int?     @default(2028)
-  targetRoles         String?  @default("SWE, SDE, Backend, Fullstack, Systems")
-  emailAlertsEnabled  Boolean  @default(true)
-  alertFrequency      String   @default("INSTANT")
+  targetBatch         Int?      @default(2028)
+  targetRoles         String?   @default("SWE, SDE, Backend, Fullstack, Systems")
+  emailAlertsEnabled  Boolean   @default(true)
+  alertFrequency      String    @default("INSTANT")
   linkedin            String?
   github              String?
   portfolio           String?
@@ -42,8 +46,11 @@ model CandidateProfile {
   resumeData          Bytes?
   gmailUser           String?
   gmailAppPassword    String?
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  gmailAuthType       String    @default("app_password") // app_password, oauth2
+  gmailRefreshToken   String?
+  lastReplyCheckAt    DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 }
 
 model Project {
@@ -98,4 +105,30 @@ model Application {
   sentAt          DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+}
+
+model UserItemState {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String   // opening_archived, opening_applied, hackathon_registered, program_registered
+  itemKey   String
+  metadata  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, category, itemKey])
+  @@index([userId, category])
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, expiresAt])
 }

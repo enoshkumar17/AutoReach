@@ -13,7 +13,14 @@ import { StudentPrograms } from './components/StudentPrograms';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { AuthModal } from './components/AuthModal';
 import { AutoReachLogo } from './components/AutoReachLogo';
-import { apiGetCurrentUser, apiLogout } from './api';
+import {
+  apiGetCurrentUser,
+  apiLogout,
+  setStoredToken,
+  apiSyncUserState,
+  apiBulkUserState,
+  apiPruneArchivedUserState,
+} from './api';
 import type {
   CandidateProfile,
   Project,
@@ -23,7 +30,16 @@ import type {
   AuthUser,
   LiveListingItem,
   QuotaInfo,
+  UserSyncState,
 } from './types';
+
+const EMPTY_SYNC_STATE: UserSyncState = {
+  openingArchived: [],
+  openingApplied: [],
+  openingAppliedMeta: {},
+  hackathonRegistered: [],
+  programRegistered: [],
+};
 import {
   ArrowRight,
   Loader2,
@@ -44,6 +60,8 @@ export default function App() {
   const [liveListings, setLiveListings] = useState<LiveListingItem[]>([]);
   const [lastFetchedAt, setLastFetchedAt] = useState<string | null>(null);
   const [liveStats, setLiveStats] = useState<{ openCount: number; freshCount: number }>({ openCount: 0, freshCount: 0 });
+  const [userSyncState, setUserSyncState] = useState<UserSyncState>(EMPTY_SYNC_STATE);
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
 
   // Notifications State
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -187,14 +205,62 @@ export default function App() {
     } catch (_) {}
   };
 
+  const handleSyncItemState = (
+    category: 'opening_archived' | 'opening_applied' | 'hackathon_registered' | 'program_registered',
+    itemKey: string,
+    active: boolean,
+    metadata?: Record<string, any>
+  ) => {
+    setUserSyncState((prev) => {
+      const next = { ...prev };
+      if (category === 'opening_archived') {
+        next.openingArchived = active
+          ? Array.from(new Set([...prev.openingArchived, itemKey]))
+          : prev.openingArchived.filter((id) => id !== itemKey);
+      } else if (category === 'opening_applied') {
+        next.openingApplied = active
+          ? Array.from(new Set([...prev.openingApplied, itemKey]))
+          : prev.openingApplied.filter((id) => id !== itemKey);
+        if (active && metadata) {
+          next.openingAppliedMeta = { ...prev.openingAppliedMeta, [itemKey]: metadata as any };
+        }
+      } else if (category === 'hackathon_registered') {
+        next.hackathonRegistered = active
+          ? Array.from(new Set([...prev.hackathonRegistered, itemKey]))
+          : prev.hackathonRegistered.filter((id) => id !== itemKey);
+      } else if (category === 'program_registered') {
+        next.programRegistered = active
+          ? Array.from(new Set([...prev.programRegistered, itemKey]))
+          : prev.programRegistered.filter((id) => id !== itemKey);
+      }
+      return next;
+    });
+
+    if (user) {
+      apiSyncUserState(category, itemKey, active, metadata);
+    }
+  };
+
+  const handlePruneArchivedState = (keepKeys: string[]) => {
+    const keepSet = new Set(keepKeys);
+    setUserSyncState((prev) => ({
+      ...prev,
+      openingArchived: prev.openingArchived.filter((id) => keepSet.has(id)),
+    }));
+    if (user) {
+      apiPruneArchivedUserState(keepKeys);
+    }
+  };
+
   // Initial user session & data loading
-  async function loadInitialData() {
+  async function loadInitialData(activeUserId?: string) {
     try {
-      const [profileRes, appsRes, liveRes, notifRes] = await Promise.all([
+      const [profileRes, appsRes, liveRes, notifRes, stateRes] = await Promise.all([
         fetch('/api/profile'),
         fetch('/api/applications'),
         fetch('/api/live-listings'),
         fetch('/api/notifications'),
+        fetch('/api/user-state'),
       ]);
 
       if (profileRes.ok) {
@@ -222,6 +288,51 @@ export default function App() {
         setNotifications(notifData.notifications || []);
         setUnreadCount(notifData.unreadCount || 0);
       }
+
+      if (stateRes.ok) {
+        const dbState: UserSyncState = await stateRes.json();
+        const uid = activeUserId || profile?.id;
+        // One-time seamless migration of any legacy localStorage markers into Postgres
+        if (activeUserId) {
+          const readArr = (k: string): string[] => {
+            try {
+              const raw = localStorage.getItem(k);
+              return raw ? JSON.parse(raw) : [];
+            } catch {
+              return [];
+            }
+          };
+          const localArchived = readArr(`autoreach_${activeUserId}_archived_jobs`);
+          const localApplied = readArr(`autoreach_${activeUserId}_applied_jobs`);
+          const localHacks = readArr(`autoreach_${activeUserId}_registered_hackathons`);
+          const localProgs = readArr(`autoreach_${activeUserId}_registered_programs`);
+
+          const toMerge: Array<{ category: any; itemKey: string }> = [];
+          const dbArch = new Set(dbState.openingArchived || []);
+          const dbApp = new Set(dbState.openingApplied || []);
+          const dbHack = new Set(dbState.hackathonRegistered || []);
+          const dbProg = new Set(dbState.programRegistered || []);
+
+          for (const k of localArchived) if (!dbArch.has(k)) toMerge.push({ category: 'opening_archived', itemKey: k });
+          for (const k of localApplied) if (!dbApp.has(k)) toMerge.push({ category: 'opening_applied', itemKey: k });
+          for (const k of localHacks) if (!dbHack.has(k)) toMerge.push({ category: 'hackathon_registered', itemKey: k });
+          for (const k of localProgs) if (!dbProg.has(k)) toMerge.push({ category: 'program_registered', itemKey: k });
+
+          if (toMerge.length > 0) {
+            const merged = await apiBulkUserState(toMerge);
+            if (merged) {
+              setUserSyncState(merged);
+            } else {
+              setUserSyncState(dbState);
+            }
+          } else {
+            setUserSyncState(dbState);
+          }
+        } else {
+          setUserSyncState(dbState);
+        }
+        void uid;
+      }
     } catch (err) {
       console.error('Failed to load initial data:', err);
     } finally {
@@ -233,10 +344,32 @@ export default function App() {
   useEffect(() => {
     async function init() {
       try {
+        // Consume OAuth hash fragment cleanly if returning from Google OAuth redirect
+        if (window.location.hash && window.location.hash.length > 1) {
+          const hashParams = new URLSearchParams(window.location.hash.slice(1));
+          const authToken = hashParams.get('auth_token');
+          const gmailConnected = hashParams.get('gmail_connected');
+          const oauthErr = hashParams.get('oauth_error');
+
+          if (authToken) {
+            setStoredToken(authToken);
+          }
+          if (gmailConnected === '1') {
+            setActiveTab('settings');
+            setOauthNotice('Personal Gmail connected via Google OAuth2!');
+          }
+          if (oauthErr) {
+            setOauthNotice(oauthErr);
+          }
+          if (authToken || gmailConnected || oauthErr) {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }
+
         const currentUser = await apiGetCurrentUser();
         if (currentUser) {
           setUser(currentUser);
-          await loadInitialData();
+          await loadInitialData(currentUser.id);
         } else {
           // Load public live listings feed even for guests
           const liveRes = await fetch('/api/live-listings');
@@ -260,6 +393,7 @@ export default function App() {
       setApplications([]);
       setNotifications([]);
       setUnreadCount(0);
+      setUserSyncState(EMPTY_SYNC_STATE);
       setAuthModalMode('login');
       setIsAuthModalOpen(true);
     };
@@ -294,7 +428,7 @@ export default function App() {
     setUser(authUser);
     setIsAuthModalOpen(false);
     setIsLoading(true);
-    await loadInitialData();
+    await loadInitialData(authUser.id);
   };
 
   const handleLogout = () => {
@@ -306,6 +440,7 @@ export default function App() {
     setQuotaInfo(null);
     setNotifications([]);
     setUnreadCount(0);
+    setUserSyncState(EMPTY_SYNC_STATE);
     setAuthModalMode('login');
     setIsAuthModalOpen(true);
   };
@@ -545,6 +680,19 @@ export default function App() {
             aria-hidden={isBlurredForGuest}
           >
 
+        {oauthNotice && (
+          <div className="mb-4 px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-3">
+            <span>{oauthNotice}</span>
+            <button
+              type="button"
+              onClick={() => setOauthNotice(null)}
+              className="font-semibold underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* 0. Dedicated Home Career Dashboard */}
         {activeTab === 'home' && (
           <HomeDashboard
@@ -562,6 +710,8 @@ export default function App() {
             liveListings={liveListings}
             lastFetchedAt={lastFetchedAt}
             onRefreshListings={handleRefreshLiveListings}
+            syncedArchivedIds={user ? userSyncState.openingArchived : undefined}
+            syncedAppliedIds={user ? userSyncState.openingApplied : undefined}
           />
         )}
 
@@ -603,6 +753,11 @@ export default function App() {
             onApplicationLogged={loadInitialData}
             onNavigateToResume={() => setActiveTab('profile')}
             initialSearchQuery={homeSearchQuery}
+            syncedArchivedIds={user ? userSyncState.openingArchived : undefined}
+            syncedAppliedIds={user ? userSyncState.openingApplied : undefined}
+            syncedAppliedMeta={user ? userSyncState.openingAppliedMeta : undefined}
+            onSyncItemState={handleSyncItemState}
+            onPruneArchivedState={handlePruneArchivedState}
           />
         )}
 
@@ -618,6 +773,8 @@ export default function App() {
           <HackathonsDirectory
             onSelectCompanyForPitch={handleSelectCompanyForPitch}
             userId={user?.id}
+            syncedRegisteredIds={user ? userSyncState.hackathonRegistered : undefined}
+            onSyncRegister={(id, active) => handleSyncItemState('hackathon_registered', id, active)}
           />
         )}
 
@@ -626,6 +783,8 @@ export default function App() {
           <StudentPrograms
             onSelectCompanyForPitch={handleSelectCompanyForPitch}
             userId={user?.id}
+            syncedRegisteredIds={user ? userSyncState.programRegistered : undefined}
+            onSyncRegister={(id, active) => handleSyncItemState('program_registered', id, active)}
           />
         )}
 

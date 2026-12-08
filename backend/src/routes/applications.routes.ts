@@ -21,7 +21,13 @@ router.post('/check-replies', async (req: Request, res: Response) => {
     const user = profile?.gmailUser || process.env.GMAIL_USER;
     const pass = profile?.gmailAppPassword || process.env.GMAIL_APP_PASSWORD;
 
-    const result = await checkInboxForReplies({ user, pass, userId });
+    const result = await checkInboxForReplies({
+      user,
+      pass,
+      authType: profile?.gmailAuthType,
+      refreshToken: profile?.gmailRefreshToken,
+      userId,
+    });
     const applications = await prisma.application.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -153,6 +159,8 @@ router.post('/send', async (req: Request, res: Response) => {
       resumeFileName,
       gmailUser,
       gmailAppPassword,
+      gmailAuthType: profile?.gmailAuthType,
+      gmailRefreshToken: profile?.gmailRefreshToken,
     });
 
     // Record in database isolated to this user
@@ -274,6 +282,8 @@ ${profile?.linkedin ? `LinkedIn: ${profile.linkedin}` : ''}`;
       resumeFileName: profile?.resumeFileName || undefined,
       gmailUser,
       gmailAppPassword,
+      gmailAuthType: profile?.gmailAuthType,
+      gmailRefreshToken: profile?.gmailRefreshToken,
       inReplyTo: app.messageId || undefined,
       references: app.messageId || undefined,
     });

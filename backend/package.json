@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "build": "node scripts/prepare-prisma.mjs && prisma generate && tsc",
     "start": "node scripts/prepare-prisma.mjs && node dist/index.js",
+    "worker": "node scripts/prepare-prisma.mjs && node dist/worker.js",
     "harvest": "tsx src/harvester/cli.ts"
   },
   "keywords": [],

@@ -23,6 +23,8 @@ interface HomeDashboardProps {
   liveListings: LiveListingItem[];
   lastFetchedAt?: string | null;
   onRefreshListings?: () => Promise<void>;
+  syncedArchivedIds?: string[];
+  syncedAppliedIds?: string[];
 }
 
 function getCompanyMonogram(name: string): string {
@@ -56,6 +58,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   liveListings,
   lastFetchedAt,
   onRefreshListings,
+  syncedArchivedIds,
+  syncedAppliedIds,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -81,15 +85,15 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const setupDoneCount =
     (hasBatchBranch ? 1 : 0) + (hasResume ? 1 : 0) + (hasGmailConfig ? 1 : 0);
 
-  // Respect per-user archived & applied items stored by Openings tab
+  // Respect per-user synced DB archived & applied items (fallback to localStorage for guests)
   const userPrefix = user?.id ? `autoreach_${user.id}` : 'autoreach_guest';
   const archivedIdSet = useMemo(
-    () => readStoredIdSet(`${userPrefix}_archived_jobs`),
-    [userPrefix, liveListings]
+    () => (syncedArchivedIds ? new Set(syncedArchivedIds) : readStoredIdSet(`${userPrefix}_archived_jobs`)),
+    [syncedArchivedIds, userPrefix, liveListings]
   );
   const appliedIdSet = useMemo(
-    () => readStoredIdSet(`${userPrefix}_applied_jobs`),
-    [userPrefix, liveListings]
+    () => (syncedAppliedIds ? new Set(syncedAppliedIds) : readStoredIdSet(`${userPrefix}_applied_jobs`)),
+    [syncedAppliedIds, userPrefix, liveListings]
   );
 
   // Live open roles sorted by student batch relevance then newest (<48h fresh roles on top)

@@ -9,6 +9,7 @@ import { parseResumeWithGemini } from '../services/gemini.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { aiExtractLimiter } from '../middleware/rateLimit.js';
 import { decryptSecret, encryptSecret } from '../utils/crypto.js';
+import { isGoogleOAuthConfigured } from '../services/googleOAuth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,15 +71,16 @@ async function getUserProfile(userId: string) {
   return profile;
 }
 
-// Helper: Serialize profile without exposing raw resumeData blob or Gmail secret
+// Helper: Serialize profile without exposing raw resumeData blob or Gmail secrets
 function serializeProfile(profile: any) {
-  const { resumeData, gmailAppPassword, ...rest } = profile;
+  const { resumeData, gmailAppPassword, gmailRefreshToken, ...rest } = profile;
   const hasResume = !!(resumeData || (profile.resumePath && fs.existsSync(profile.resumePath)));
   const resumeFileName =
     profile.resumeFileName || (profile.resumePath ? path.basename(profile.resumePath) : null);
   return {
     ...rest,
     hasGmailPassword: !!gmailAppPassword,
+    hasGmailOAuth: profile.gmailAuthType === 'oauth2' && !!gmailRefreshToken,
     hasResume,
     resumeFileName,
   };
@@ -94,7 +96,9 @@ router.get('/', async (req: Request, res: Response) => {
       orderBy: { createdAt: 'desc' },
     });
 
-    const userHasGmail = !!(profile.gmailUser && profile.gmailAppPassword);
+    const userHasOAuth = profile.gmailAuthType === 'oauth2' && !!profile.gmailRefreshToken && !!profile.gmailUser;
+    const userHasAppPass = !!(profile.gmailUser && profile.gmailAppPassword);
+    const userHasGmail = userHasOAuth || userHasAppPass;
     const platformHasGmail = !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 
     res.json({
@@ -104,6 +108,8 @@ router.get('/', async (req: Request, res: Response) => {
         hasGeminiKey: !!process.env.GEMINI_API_KEY,
         hasGmailConfig: userHasGmail || platformHasGmail,
         isPersonalGmailConfigured: userHasGmail,
+        gmailAuthType: userHasOAuth ? 'oauth2' : userHasAppPass ? 'app_password' : 'none',
+        googleOAuthEnabled: isGoogleOAuthConfigured(),
         gmailUser: profile.gmailUser || process.env.GMAIL_USER || '',
       },
     });
@@ -340,6 +346,9 @@ router.post('/settings', async (req: Request, res: Response) => {
       typeof gmailAppPassword === 'string' ? gmailAppPassword.trim() : undefined;
     if (rawSubmittedPass !== undefined) {
       updateData.gmailAppPassword = rawSubmittedPass ? encryptSecret(rawSubmittedPass) : '';
+      if (rawSubmittedPass) {
+        updateData.gmailAuthType = 'app_password';
+      }
     }
 
     const updated = await prisma.candidateProfile.update({
@@ -354,15 +363,25 @@ router.post('/settings', async (req: Request, res: Response) => {
       process.env.GMAIL_APP_PASSWORD;
 
     let smtpTest = { success: false, message: 'Gmail credentials not configured.' };
-    if (testUser && testPass) {
-      smtpTest = await verifyEmailCredentials(testUser, testPass);
+    if (testUser && (testPass || (updated.gmailAuthType === 'oauth2' && updated.gmailRefreshToken))) {
+      smtpTest = await verifyEmailCredentials(
+        testUser,
+        testPass,
+        rawSubmittedPass ? 'app_password' : updated.gmailAuthType,
+        updated.gmailRefreshToken
+      );
     }
+
+    const userHasOAuth = updated.gmailAuthType === 'oauth2' && !!updated.gmailRefreshToken && !!updated.gmailUser;
+    const userHasAppPass = !!(updated.gmailUser && updated.gmailAppPassword);
 
     res.json({
       success: true,
       hasGeminiKey: !!process.env.GEMINI_API_KEY,
-      hasGmailConfig: !!(testUser && testPass),
-      isPersonalGmailConfigured: !!(updated.gmailUser && updated.gmailAppPassword),
+      hasGmailConfig: !!(testUser && (testPass || userHasOAuth)),
+      isPersonalGmailConfigured: userHasOAuth || userHasAppPass,
+      gmailAuthType: userHasOAuth ? 'oauth2' : userHasAppPass ? 'app_password' : 'none',
+      googleOAuthEnabled: isGoogleOAuthConfigured(),
       smtpVerification: smtpTest,
     });
   } catch (error: any) {

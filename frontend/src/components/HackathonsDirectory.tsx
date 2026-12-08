@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Search,
   ExternalLink,
@@ -14,6 +14,8 @@ import { ALL_FLAGSHIP_HACKATHONS, type HackathonItem } from '../data/hiringData'
 interface HackathonsDirectoryProps {
   onSelectCompanyForPitch: (companyName: string, role: string) => void;
   userId?: string;
+  syncedRegisteredIds?: string[];
+  onSyncRegister?: (id: string, active: boolean) => void;
 }
 
 function shortCompanyName(company: string): string {
@@ -78,7 +80,11 @@ function summarizeWhen(expectedMonth: string): string {
     .trim();
 }
 
-export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId }) => {
+export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({
+  userId,
+  syncedRegisteredIds,
+  onSyncRegister,
+}) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<string>('ALL');
   const [activeModalHackathon, setActiveModalHackathon] = useState<HackathonItem | null>(null);
@@ -89,6 +95,7 @@ export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId
     : 'autoreach_guest_registered_hackathons';
 
   const [registeredIds, setRegisteredIds] = useState<string[]>(() => {
+    if (syncedRegisteredIds) return syncedRegisteredIds;
     try {
       const saved = localStorage.getItem(storageKey);
       return saved ? JSON.parse(saved) : [];
@@ -97,11 +104,19 @@ export const HackathonsDirectory: React.FC<HackathonsDirectoryProps> = ({ userId
     }
   });
 
+  useEffect(() => {
+    if (syncedRegisteredIds !== undefined) {
+      setRegisteredIds(syncedRegisteredIds);
+    }
+  }, [syncedRegisteredIds]);
+
   const toggleRegisterHackathon = (id: string) => {
-    const updated = registeredIds.includes(id)
-      ? registeredIds.filter((item) => item !== id)
-      : [...registeredIds, id];
+    const isActive = !registeredIds.includes(id);
+    const updated = isActive
+      ? [...registeredIds, id]
+      : registeredIds.filter((item) => item !== id);
     setRegisteredIds(updated);
+    onSyncRegister?.(id, isActive);
     try {
       localStorage.setItem(storageKey, JSON.stringify(updated));
     } catch {

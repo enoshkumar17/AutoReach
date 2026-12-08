@@ -20,6 +20,16 @@ interface LiveOpeningsFeedProps {
   onApplicationLogged?: () => void;
   onNavigateToResume?: () => void;
   initialSearchQuery?: string;
+  syncedArchivedIds?: string[];
+  syncedAppliedIds?: string[];
+  syncedAppliedMeta?: Record<string, { appliedAt: string; title?: string; company?: string }>;
+  onSyncItemState?: (
+    category: 'opening_archived' | 'opening_applied',
+    itemKey: string,
+    active: boolean,
+    metadata?: Record<string, any>
+  ) => void;
+  onPruneArchivedState?: (keepKeys: string[]) => void;
 }
 
 type FeedView = 'active' | 'applied' | 'archived' | 'closed';
@@ -169,6 +179,11 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   quotaInfo = null,
   onApplicationLogged,
   initialSearchQuery = '',
+  syncedArchivedIds,
+  syncedAppliedIds,
+  syncedAppliedMeta,
+  onSyncItemState,
+  onPruneArchivedState,
 }) => {
   const [liveListings, setLiveListings] = useState<LiveListingItem[]>(initialListings);
   const [loading, setLoading] = useState<boolean>(initialListings.length === 0);
@@ -224,8 +239,21 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
     setSearchQuery(initialSearchQuery || '');
   }, [initialSearchQuery]);
 
-  // Sync state when userId changes
+  // Sync state from DB when synced props change, or localStorage when guest
   useEffect(() => {
+    if (syncedArchivedIds !== undefined) {
+      setArchivedIds(syncedArchivedIds);
+    }
+    if (syncedAppliedIds !== undefined) {
+      setAppliedIds(syncedAppliedIds);
+    }
+    if (syncedAppliedMeta !== undefined) {
+      setAppliedMetadata(syncedAppliedMeta);
+    }
+  }, [syncedArchivedIds, syncedAppliedIds, syncedAppliedMeta]);
+
+  useEffect(() => {
+    if (syncedArchivedIds !== undefined) return;
     try {
       const storedArchived = localStorage.getItem(ARCHIVE_KEY);
       setArchivedIds(storedArchived ? JSON.parse(storedArchived) : []);
@@ -236,7 +264,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
       const storedMeta = localStorage.getItem(APPLIED_META_KEY);
       setAppliedMetadata(storedMeta ? JSON.parse(storedMeta) : {});
     } catch {}
-  }, [ARCHIVE_KEY, APPLIED_KEY, APPLIED_META_KEY]);
+  }, [ARCHIVE_KEY, APPLIED_KEY, APPLIED_META_KEY, syncedArchivedIds]);
 
   useEffect(() => {
     try {
@@ -296,7 +324,11 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
     setArchivedIds((prev) => {
       if (prev.length === 0) return prev;
       const next = prev.filter((id) => openIdSet.has(id));
-      return next.length === prev.length ? prev : next;
+      if (next.length !== prev.length) {
+        onPruneArchivedState?.(next);
+        return next;
+      }
+      return prev;
     });
   }, [liveListings]);
 
@@ -341,15 +373,20 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const handleArchive = (listing: LiveListingItem) => {
     const prevArchived = [...archivedIds];
     const prevApplied = [...appliedIds];
+    const wasApplied = appliedIdSet.has(listing.id);
 
     setArchivedIds((prev) => Array.from(new Set([...prev, listing.id])));
     setAppliedIds((prev) => prev.filter((id) => id !== listing.id));
+    onSyncItemState?.('opening_archived', listing.id, true);
+    if (wasApplied) onSyncItemState?.('opening_applied', listing.id, false);
 
     setToast({
       message: `Hidden ${listing.company} (${listing.title}).`,
       undoAction: () => {
         setArchivedIds(prevArchived);
         setAppliedIds(prevApplied);
+        onSyncItemState?.('opening_archived', listing.id, false);
+        if (wasApplied) onSyncItemState?.('opening_applied', listing.id, true);
       },
     });
   };
@@ -357,6 +394,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   const handleRestoreArchived = (listingId: string) => {
     const restoredItem = liveListings.find((l) => l.id === listingId);
     setArchivedIds((prev) => prev.filter((id) => id !== listingId));
+    onSyncItemState?.('opening_archived', listingId, false);
     setToast({
       message: `Restored ${restoredItem?.company || 'listing'} back to Active.`,
     });
@@ -369,6 +407,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
     if (isCurrentlyApplied) {
       // Toggle off
       setAppliedIds((prev) => prev.filter((id) => id !== listing.id));
+      onSyncItemState?.('opening_applied', listing.id, false);
       setToast({
         message: `Removed ${listing.company} from Applied list.`,
       });
@@ -377,17 +416,22 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
 
     const prevApplied = [...appliedIds];
     const prevArchived = [...archivedIds];
+    const wasArchived = archivedIdSet.has(listing.id);
+    const meta = {
+      appliedAt: new Date().toISOString(),
+      title: listing.title,
+      company: listing.company,
+    };
 
     setAppliedIds((prev) => Array.from(new Set([...prev, listing.id])));
     setArchivedIds((prev) => prev.filter((id) => id !== listing.id));
     setAppliedMetadata((prev) => ({
       ...prev,
-      [listing.id]: {
-        appliedAt: new Date().toISOString(),
-        title: listing.title,
-        company: listing.company,
-      },
+      [listing.id]: meta,
     }));
+
+    onSyncItemState?.('opening_applied', listing.id, true, meta);
+    if (wasArchived) onSyncItemState?.('opening_archived', listing.id, false);
 
     if (userId) {
       try {
@@ -413,6 +457,8 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
       undoAction: () => {
         setAppliedIds(prevApplied);
         setArchivedIds(prevArchived);
+        onSyncItemState?.('opening_applied', listing.id, false);
+        if (wasArchived) onSyncItemState?.('opening_archived', listing.id, true);
       },
     });
   };

@@ -1,6 +1,7 @@
 import { ImapFlow } from 'imapflow';
 import { prisma } from '../prisma.js';
 import { decryptSecret } from '../utils/crypto.js';
+import { getFreshGoogleAccessToken } from './googleOAuth.js';
 
 export async function classifyReplySentiment(subject: string, textSnippet: string): Promise<'INTERVIEW' | 'QUESTION' | 'REJECTED' | 'GENERAL'> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -38,34 +39,42 @@ Output ONLY the category name.`;
 export interface CheckRepliesOptions {
   user?: string;
   pass?: string;
+  authType?: string | null;
+  refreshToken?: string | null;
   userId?: string;
 }
 
-export async function checkInboxForReplies(options?: CheckRepliesOptions) {
-  const user = options?.user || process.env.GMAIL_USER;
-  const pass = decryptSecret(options?.pass) || process.env.GMAIL_APP_PASSWORD;
-
-  if (!user || !pass) {
-    return { success: false, message: 'Gmail credentials not configured.' };
-  }
-
-  // 1. Mark applications sent > 4 days ago as FOLLOW_UP_DUE if still awaiting reply
+export async function markOverdueFollowUps(userId?: string): Promise<number> {
   const fourDaysAgo = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000);
   const whereDue: any = {
     status: 'SENT',
     sentAt: { lte: fourDaysAgo },
     followUpCount: 0,
   };
-  if (options?.userId) {
-    whereDue.userId = options.userId;
+  if (userId) {
+    whereDue.userId = userId;
   }
 
-  await prisma.application.updateMany({
+  const res = await prisma.application.updateMany({
     where: whereDue,
     data: {
       status: 'FOLLOW_UP_DUE',
     },
   });
+  return res.count;
+}
+
+export async function checkInboxForReplies(options?: CheckRepliesOptions) {
+  const user = options?.user || process.env.GMAIL_USER;
+  const pass = decryptSecret(options?.pass) || process.env.GMAIL_APP_PASSWORD;
+  const useOAuth2 = Boolean(user && options?.authType === 'oauth2' && options?.refreshToken);
+
+  if (!user || (!useOAuth2 && !pass)) {
+    return { success: false, message: 'Gmail credentials not configured.' };
+  }
+
+  // 1. Mark applications sent > 4 days ago as FOLLOW_UP_DUE if still awaiting reply
+  await markOverdueFollowUps(options?.userId);
 
   // 2. Find all applications that are awaiting reply or follow-up due
   const pendingWhere: any = {
@@ -85,11 +94,22 @@ export async function checkInboxForReplies(options?: CheckRepliesOptions) {
     return { success: true, checked: 0, newReplies: 0, message: 'No applications awaiting reply.' };
   }
 
+  let imapAuth: { user: string; pass?: string; accessToken?: string };
+  if (useOAuth2) {
+    const accessToken = await getFreshGoogleAccessToken(options?.refreshToken);
+    if (!accessToken) {
+      return { success: false, message: 'Google OAuth token unavailable. Reconnect Gmail in Settings.' };
+    }
+    imapAuth = { user, accessToken };
+  } else {
+    imapAuth = { user, pass };
+  }
+
   const client = new ImapFlow({
     host: 'imap.gmail.com',
     port: 993,
     secure: true,
-    auth: { user, pass },
+    auth: imapAuth,
     logger: false,
   });
 
@@ -176,4 +196,82 @@ export async function checkInboxForReplies(options?: CheckRepliesOptions) {
       message: error.message || 'Failed to check inbox via IMAP.',
     };
   }
+}
+
+/**
+ * Multi-user background reply checker: marks overdue follow-ups across all accounts,
+ * then sequentially scans connected user Gmail inboxes that have pending SENT/FOLLOW_UP_DUE rows.
+ */
+export async function checkAllUsersInboxesForReplies(): Promise<{
+  overdueMarked: number;
+  usersChecked: number;
+  newRepliesTotal: number;
+}> {
+  const overdueMarked = await markOverdueFollowUps();
+  const minCooldown = new Date(Date.now() - 3 * 60 * 1000);
+
+  const pendingUsers = await prisma.application.findMany({
+    where: {
+      userId: { not: null },
+      status: { in: ['SENT', 'FOLLOW_UP_DUE'] },
+    },
+    distinct: ['userId'],
+    select: { userId: true },
+  });
+
+  const userIds = pendingUsers.map((r) => r.userId).filter((id): id is string => Boolean(id));
+  if (userIds.length === 0) {
+    return { overdueMarked, usersChecked: 0, newRepliesTotal: 0 };
+  }
+
+  const profiles = await prisma.candidateProfile.findMany({
+    where: {
+      userId: { in: userIds },
+      gmailUser: { not: null },
+      OR: [
+        { lastReplyCheckAt: null },
+        { lastReplyCheckAt: { lt: minCooldown } },
+      ],
+    },
+    select: {
+      id: true,
+      userId: true,
+      gmailUser: true,
+      gmailAppPassword: true,
+      gmailAuthType: true,
+      gmailRefreshToken: true,
+    },
+  });
+
+  let usersChecked = 0;
+  let newRepliesTotal = 0;
+
+  for (const profile of profiles) {
+    const hasAppPass = Boolean(profile.gmailAppPassword && profile.gmailAppPassword.trim());
+    const hasOAuth = profile.gmailAuthType === 'oauth2' && Boolean(profile.gmailRefreshToken);
+    if (!profile.userId || !profile.gmailUser || (!hasAppPass && !hasOAuth)) continue;
+
+    try {
+      const result = await checkInboxForReplies({
+        userId: profile.userId,
+        user: profile.gmailUser,
+        pass: profile.gmailAppPassword || undefined,
+        authType: profile.gmailAuthType,
+        refreshToken: profile.gmailRefreshToken,
+      });
+      usersChecked++;
+      newRepliesTotal += result.newReplies || 0;
+    } catch (_) {
+      // Skip individual user mailbox errors so remaining users still sync
+    } finally {
+      await prisma.candidateProfile
+        .update({
+          where: { id: profile.id },
+          data: { lastReplyCheckAt: new Date() },
+        })
+        .catch(() => {});
+    }
+  }
+
+  return { overdueMarked, usersChecked, newRepliesTotal };
 }
