@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, ExternalLink, RefreshCw, CheckCircle2, AlertCircle, Eye, EyeOff, Sparkles, UserCheck } from 'lucide-react';
+import { ShieldCheck, RefreshCw, CheckCircle2, AlertCircle, Eye, EyeOff, Sparkles, UserCheck } from 'lucide-react';
 import type { EnvConfig } from '../types';
 
 interface SettingsTabProps {
@@ -8,7 +8,6 @@ interface SettingsTabProps {
 }
 
 export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpdated }) => {
-  const [geminiKey, setGeminiKey] = useState('');
   const [gmailUser, setGmailUser] = useState(envConfig?.gmailUser || '');
   const [gmailPassword, setGmailPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -25,7 +24,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          geminiApiKey: geminiKey || undefined,
           gmailUser: gmailUser || undefined,
           gmailAppPassword: gmailPassword || undefined,
         }),
@@ -146,29 +144,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({ envConfig, onConfigUpd
             </div>
           </div>
 
-          {/* Gemini API Key (Optional Override) */}
-          <div className="space-y-1.5 pt-4 border-t border-stone-100">
-            <div className="flex items-center justify-between">
-              <label className="text-xs sm:text-sm font-medium text-stone-700">
-                Custom Gemini API Key <span className="text-stone-400 font-normal">(Optional Override)</span>
-              </label>
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs text-stone-600 hover:text-stone-900 flex items-center gap-1 underline font-medium"
-              >
-                Get free key <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-
-            <input
-              type="password"
-              value={geminiKey}
-              onChange={(e) => setGeminiKey(e.target.value)}
-              placeholder={envConfig?.hasGeminiKey ? 'Using Platform AI Key (Configured)' : 'Leave blank to use Platform AI'}
-              className="w-full bg-[#faf9f6]/80 border border-stone-300 rounded-xl px-3.5 py-2 text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900 font-mono"
-            />
+          <div className="pt-3 border-t border-stone-100 text-xs text-stone-500">
+            Your Google App Password is encrypted with AES-256-GCM before storage and never returned to the browser.
           </div>
 
           {resultMsg && (

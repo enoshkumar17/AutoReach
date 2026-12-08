@@ -1,7 +1,12 @@
 import { Router, Request, Response } from 'express';
 import { getLiveListings, syncLiveListings } from '../services/liveTracker.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { listingsRefreshLimiter, verifyLinkLimiter } from '../middleware/rateLimit.js';
+import { validatePublicHttpUrl } from '../utils/ssrf.js';
 
 const router = Router();
+const REFRESH_COOLDOWN_MS = 2 * 60 * 1000;
+let lastForcedRefreshAt = 0;
 
 /**
  * GET /api/live-listings
@@ -40,11 +45,15 @@ router.get('/', async (req: Request, res: Response) => {
 
 /**
  * POST /api/live-listings/refresh
- * Force triggers on-demand re-fetch from upstream ATS endpoints & feeds
+ * Force triggers on-demand re-fetch from upstream ATS endpoints & feeds (authenticated + rate-limited)
  */
-router.post('/refresh', async (_req: Request, res: Response) => {
+router.post('/refresh', authMiddleware, listingsRefreshLimiter, async (_req: Request, res: Response) => {
   try {
-    await syncLiveListings(true);
+    const now = Date.now();
+    if (now - lastForcedRefreshAt >= REFRESH_COOLDOWN_MS) {
+      await syncLiveListings(true);
+      lastForcedRefreshAt = now;
+    }
     const data = await getLiveListings();
 
     res.json({
@@ -64,32 +73,45 @@ router.post('/refresh', async (_req: Request, res: Response) => {
 
 /**
  * POST /api/live-listings/verify-link
- * Fast HEAD/GET status verification to confirm the official ATS job link is still live
+ * Fast HEAD/GET status verification to confirm the official ATS job link is still live (SSRF-hardened)
  */
-router.post('/verify-link', async (req: Request, res: Response) => {
+router.post('/verify-link', authMiddleware, verifyLinkLimiter, async (req: Request, res: Response) => {
   try {
     const { url } = req.body;
     if (!url || typeof url !== 'string') {
       return res.status(400).json({ error: 'Valid URL is required.' });
     }
 
+    let safeUrl: URL;
+    try {
+      safeUrl = await validatePublicHttpUrl(url);
+    } catch (ssrfErr: any) {
+      return res.status(400).json({ error: ssrfErr.message || 'Unsafe or invalid URL.' });
+    }
+
     let isAlive = false;
     let statusCode = 0;
 
     try {
-      const pingRes = await fetch(url, {
+      const pingRes = await fetch(safeUrl.toString(), {
         method: 'HEAD',
+        redirect: 'manual',
         signal: AbortSignal.timeout(4000),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach-Verifier/4.0',
         },
       });
       statusCode = pingRes.status;
-      isAlive = pingRes.ok || pingRes.status === 403 || pingRes.status === 401; // 403/401 indicates origin exists but enforces auth/session
+      isAlive =
+        pingRes.ok ||
+        (pingRes.status >= 300 && pingRes.status < 400) ||
+        pingRes.status === 403 ||
+        pingRes.status === 401;
     } catch {
       try {
-        const getRes = await fetch(url, {
+        const getRes = await fetch(safeUrl.toString(), {
           method: 'GET',
+          redirect: 'manual',
           signal: AbortSignal.timeout(4000),
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach-Verifier/4.0',
@@ -97,14 +119,18 @@ router.post('/verify-link', async (req: Request, res: Response) => {
           },
         });
         statusCode = getRes.status;
-        isAlive = getRes.ok || getRes.status === 206 || getRes.status === 403;
+        isAlive =
+          getRes.ok ||
+          (getRes.status >= 300 && getRes.status < 400) ||
+          getRes.status === 206 ||
+          getRes.status === 403;
       } catch {
         isAlive = false;
       }
     }
 
     res.json({
-      url,
+      url: safeUrl.toString(),
       isAlive,
       statusCode,
       verifiedAt: new Date().toISOString(),

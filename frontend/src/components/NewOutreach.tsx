@@ -577,8 +577,10 @@ export const NewOutreach: React.FC<NewOutreachProps> = ({
 
         <div className="text-left sm:text-right text-xs text-zinc-500 shrink-0 tabular-nums">
           Emails today: <b className="text-[#18181B] font-semibold">{quotaInfo?.sentToday ?? 0}</b> of{' '}
-          {quotaInfo?.dailySafeLimit || 20}
-          <div className="text-[11.5px] text-zinc-400">20 a day keeps your inbox out of spam</div>
+          {quotaInfo?.dailySafeLimit ?? 50}
+          <div className="text-[11.5px] text-zinc-400">
+            {quotaInfo?.dailySafeLimit ?? 50} a day keeps your inbox out of spam
+          </div>
         </div>
       </div>
 

@@ -7,6 +7,8 @@ import { prisma } from '../prisma.js';
 import { verifyEmailCredentials } from '../services/mailer.js';
 import { parseResumeWithGemini } from '../services/gemini.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { aiExtractLimiter } from '../middleware/rateLimit.js';
+import { decryptSecret, encryptSecret } from '../utils/crypto.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,14 +70,15 @@ async function getUserProfile(userId: string) {
   return profile;
 }
 
-// Helper: Serialize profile without exposing raw binary resumeData blob
+// Helper: Serialize profile without exposing raw resumeData blob or Gmail secret
 function serializeProfile(profile: any) {
-  const { resumeData, ...rest } = profile;
+  const { resumeData, gmailAppPassword, ...rest } = profile;
   const hasResume = !!(resumeData || (profile.resumePath && fs.existsSync(profile.resumePath)));
   const resumeFileName =
     profile.resumeFileName || (profile.resumePath ? path.basename(profile.resumePath) : null);
   return {
     ...rest,
+    hasGmailPassword: !!gmailAppPassword,
     hasResume,
     resumeFileName,
   };
@@ -144,7 +147,10 @@ router.post('/', upload.single('resume'), async (req: Request, res: Response) =>
     };
 
     if (gmailUser !== undefined) dataToUpdate.gmailUser = gmailUser;
-    if (gmailAppPassword !== undefined) dataToUpdate.gmailAppPassword = gmailAppPassword;
+    if (gmailAppPassword !== undefined) {
+      const trimmedPass = typeof gmailAppPassword === 'string' ? gmailAppPassword.trim() : '';
+      dataToUpdate.gmailAppPassword = trimmedPass ? encryptSecret(trimmedPass) : '';
+    }
 
     if (targetBatch !== undefined) {
       dataToUpdate.targetBatch = parseInt(targetBatch, 10) || 2028;
@@ -186,7 +192,7 @@ router.post('/', upload.single('resume'), async (req: Request, res: Response) =>
 });
 
 // POST /api/profile/parse-resume - 1-click AI Resume PDF extraction
-router.post('/parse-resume', upload.single('resume'), async (req: Request, res: Response) => {
+router.post('/parse-resume', aiExtractLimiter, upload.single('resume'), async (req: Request, res: Response) => {
   try {
     const userId = req.userId!;
     const profile = await getUserProfile(userId);
@@ -324,26 +330,28 @@ router.delete('/projects/:id', async (req: Request, res: Response) => {
 router.post('/settings', async (req: Request, res: Response) => {
   try {
     const userId = req.userId!;
-    const { geminiApiKey, gmailUser, gmailAppPassword } = req.body;
+    const { gmailUser, gmailAppPassword } = req.body;
 
     const profile = await getUserProfile(userId);
     const updateData: any = {};
 
-    if (gmailUser !== undefined) updateData.gmailUser = gmailUser;
-    if (gmailAppPassword !== undefined) updateData.gmailAppPassword = gmailAppPassword;
+    if (gmailUser !== undefined) updateData.gmailUser = typeof gmailUser === 'string' ? gmailUser.trim() : gmailUser;
+    const rawSubmittedPass =
+      typeof gmailAppPassword === 'string' ? gmailAppPassword.trim() : undefined;
+    if (rawSubmittedPass !== undefined) {
+      updateData.gmailAppPassword = rawSubmittedPass ? encryptSecret(rawSubmittedPass) : '';
+    }
 
-    await prisma.candidateProfile.update({
+    const updated = await prisma.candidateProfile.update({
       where: { id: profile.id },
       data: updateData,
     });
 
-    // Optional admin override of global server key if provided
-    if (geminiApiKey && typeof geminiApiKey === 'string' && geminiApiKey.trim()) {
-      process.env.GEMINI_API_KEY = geminiApiKey.trim();
-    }
-
-    const testUser = gmailUser || profile.gmailUser || process.env.GMAIL_USER;
-    const testPass = gmailAppPassword || profile.gmailAppPassword || process.env.GMAIL_APP_PASSWORD;
+    const testUser = updated.gmailUser || process.env.GMAIL_USER;
+    const testPass =
+      rawSubmittedPass ||
+      decryptSecret(updated.gmailAppPassword) ||
+      process.env.GMAIL_APP_PASSWORD;
 
     let smtpTest = { success: false, message: 'Gmail credentials not configured.' };
     if (testUser && testPass) {
@@ -354,7 +362,7 @@ router.post('/settings', async (req: Request, res: Response) => {
       success: true,
       hasGeminiKey: !!process.env.GEMINI_API_KEY,
       hasGmailConfig: !!(testUser && testPass),
-      isPersonalGmailConfigured: !!(gmailUser || profile.gmailUser),
+      isPersonalGmailConfigured: !!(updated.gmailUser && updated.gmailAppPassword),
       smtpVerification: smtpTest,
     });
   } catch (error: any) {

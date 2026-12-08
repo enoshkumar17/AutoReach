@@ -8,6 +8,8 @@ import { fileURLToPath } from 'url';
 // Load environment variables
 dotenv.config();
 
+import { prisma } from './prisma.js';
+import { apiGlobalLimiter } from './middleware/rateLimit.js';
 import authRoutes from './routes/auth.routes.js';
 import profileRoutes from './routes/profile.routes.js';
 import extractRoutes from './routes/extract.routes.js';
@@ -24,30 +26,53 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Behind Render/Cloudflare reverse proxies, trust 1 proxy hop for accurate rate-limit IPs
+app.set('trust proxy', 1);
+
+// Baseline HTTP security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // Serve uploaded files statically if needed
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
-// Mount API routes
+// Health check endpoint (verifies database connectivity for Render / uptime monitors)
+app.get('/api/health', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      service: 'AutoReach Core API',
+      version: '4.5.0',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      status: 'error',
+      database: 'unreachable',
+      service: 'AutoReach Core API',
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+// Global API rate limit & route mounting
+app.use('/api', apiGlobalLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/profile', profileRoutes);
 app.use('/api/extract', extractRoutes);
 app.use('/api/applications', applicationsRoutes);
 app.use('/api/live-listings', liveListingsRoutes);
 app.use('/api/notifications', notificationsRoutes);
-
-// Health check endpoint
-app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'AutoReach Core API',
-    version: '4.5.0',
-    timestamp: new Date().toISOString(),
-  });
-});
 
 // Production: Serve static frontend build if present
 const possibleFrontendPaths = [

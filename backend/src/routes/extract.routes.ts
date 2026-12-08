@@ -3,6 +3,7 @@ import multer from 'multer';
 import { prisma } from '../prisma.js';
 import { processOutreachInput, processBatchOutreachInput, CandidateContext, PitchStyle } from '../services/gemini.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { aiExtractLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 const memoryUpload = multer({
@@ -10,8 +11,8 @@ const memoryUpload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 });
 
-// Protect extraction routes with auth
-router.use(authMiddleware);
+// Protect extraction routes with auth & per-user AI rate limiting
+router.use(authMiddleware, aiExtractLimiter);
 
 // Helper to assemble candidate context for the authenticated user
 async function getAuthenticatedCandidateContext(userId: string): Promise<CandidateContext> {

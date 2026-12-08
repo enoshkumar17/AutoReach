@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import path from 'path';
 import fs from 'fs';
+import { decryptSecret } from '../utils/crypto.js';
 
 export interface SendEmailOptions {
   to: string;
@@ -17,7 +18,7 @@ export interface SendEmailOptions {
 
 export function createTransporter(gmailUser?: string, gmailAppPassword?: string) {
   const user = gmailUser || process.env.GMAIL_USER;
-  const pass = gmailAppPassword || process.env.GMAIL_APP_PASSWORD;
+  const pass = decryptSecret(gmailAppPassword) || process.env.GMAIL_APP_PASSWORD;
 
   if (!user || !pass) {
     throw new Error('Gmail credentials missing. Please set GMAIL_USER and GMAIL_APP_PASSWORD.');

@@ -7,6 +7,7 @@ import { analyzeEmailDeliverability } from '../services/spamChecker.js';
 import { authMiddleware } from '../middleware/auth.js';
 
 const router = Router();
+export const DAILY_SAFE_EMAIL_LIMIT = Math.max(1, Number(process.env.DAILY_SAFE_EMAIL_LIMIT) || 50);
 
 // Protect all application routes with auth
 router.use(authMiddleware);
@@ -58,9 +59,14 @@ router.get('/', async (req: Request, res: Response) => {
     const sentTodayCount = applications.filter((a) => a.sentAt && new Date(a.sentAt) >= oneDayAgo).length;
     const quotaInfo = {
       sentToday: sentTodayCount,
-      dailySafeLimit: 50,
-      remainingSafe: Math.max(0, 50 - sentTodayCount),
-      status: sentTodayCount >= 50 ? 'LIMIT_REACHED' : sentTodayCount >= 40 ? 'NEAR_LIMIT' : 'SAFE',
+      dailySafeLimit: DAILY_SAFE_EMAIL_LIMIT,
+      remainingSafe: Math.max(0, DAILY_SAFE_EMAIL_LIMIT - sentTodayCount),
+      status:
+        sentTodayCount >= DAILY_SAFE_EMAIL_LIMIT
+          ? 'LIMIT_REACHED'
+          : sentTodayCount >= Math.floor(DAILY_SAFE_EMAIL_LIMIT * 0.8)
+            ? 'NEAR_LIMIT'
+            : 'SAFE',
     };
 
     const stats = {
@@ -121,9 +127,9 @@ router.post('/send', async (req: Request, res: Response) => {
       },
     });
 
-    if (sentToday >= 50 && !overrideQuota) {
+    if (sentToday >= DAILY_SAFE_EMAIL_LIMIT && !overrideQuota) {
       return res.status(429).json({
-        error: 'Daily safe sending quota reached (50 emails/24h). To protect your Gmail domain reputation from Google spam detection, wait until tomorrow or pass overrideQuota: true.',
+        error: `Daily safe sending quota reached (${DAILY_SAFE_EMAIL_LIMIT} emails/24h). To protect your Gmail domain reputation from Google spam detection, wait until tomorrow or pass overrideQuota: true.`,
         quotaReached: true,
       });
     }

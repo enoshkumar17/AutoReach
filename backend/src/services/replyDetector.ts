@@ -1,5 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { prisma } from '../prisma.js';
+import { decryptSecret } from '../utils/crypto.js';
 
 export async function classifyReplySentiment(subject: string, textSnippet: string): Promise<'INTERVIEW' | 'QUESTION' | 'REJECTED' | 'GENERAL'> {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -42,7 +43,7 @@ export interface CheckRepliesOptions {
 
 export async function checkInboxForReplies(options?: CheckRepliesOptions) {
   const user = options?.user || process.env.GMAIL_USER;
-  const pass = options?.pass || process.env.GMAIL_APP_PASSWORD;
+  const pass = decryptSecret(options?.pass) || process.env.GMAIL_APP_PASSWORD;
 
   if (!user || !pass) {
     return { success: false, message: 'Gmail credentials not configured.' };

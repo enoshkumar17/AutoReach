@@ -21,3 +21,7 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      - key: CREDENTIALS_ENCRYPTION_KEY
+        generateValue: true
+      - key: DAILY_SAFE_EMAIL_LIMIT
+        value: 50
