@@ -191,3 +191,47 @@ model HarvestedJob {
   @@index([status, postedAt])
   @@index([companySlug])
 }
+
+model WhatsAppChannel {
+  id             Int              @id @default(autoincrement())
+  inviteCode     String           @unique
+  channelUrl     String
+  name           String
+  description    String?
+  followerLabel  String?
+  avatarUrl      String?
+  telegramMirror String?
+  syncMode       String           @default("channel_directory") // mirror_sync | channel_directory
+  isActive       Boolean          @default(true)
+  lastSyncedAt   DateTime?
+  lastError      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  updates        WhatsAppUpdate[]
+}
+
+model WhatsAppUpdate {
+  id                  Int             @id @default(autoincrement())
+  channelId           Int
+  channel             WhatsAppChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  externalPostId      String          @unique
+  title               String
+  company             String
+  roleType            String          @default("Update")
+  category            String          @default("general")
+  location            String?
+  eligibleBatchesJson String          @default("[]")
+  stipend             String?
+  deadlineLabel       String?
+  applyUrl            String?
+  sourceUrl           String?
+  rawMessage          String
+  extractedSummary    String
+  isJobDrop           Boolean         @default(true)
+  ingestedBy          String          @default("auto") // auto | pasted
+  postedAt            DateTime        @default(now())
+  createdAt           DateTime        @default(now())
+
+  @@index([channelId, postedAt])
+  @@index([isJobDrop, postedAt])
+}

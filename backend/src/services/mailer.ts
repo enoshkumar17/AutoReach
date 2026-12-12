@@ -62,6 +62,41 @@ export async function createTransporter(
   });
 }
 
+async function sendViaGmailRestApi(mailOptions: any, accessToken: string) {
+  const streamTransport = nodemailer.createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: 'unix',
+  });
+  const compiled = await streamTransport.sendMail(mailOptions);
+  const rawBase64Url = Buffer.from(compiled.message as Buffer)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+  const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ raw: rawBase64Url }),
+  });
+
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.error?.message || `Gmail REST send failed (HTTP ${res.status}). Ensure Gmail API is enabled in Google Cloud.`
+    );
+  }
+
+  return {
+    messageId: compiled.messageId || `<${data.id}@mail.gmail.com>`,
+    accepted: [mailOptions.to],
+  };
+}
+
 export async function verifyEmailCredentials(
   gmailUser?: string,
   gmailAppPassword?: string,
@@ -69,6 +104,13 @@ export async function verifyEmailCredentials(
   gmailRefreshToken?: string | null
 ): Promise<{ success: boolean; message: string }> {
   try {
+    if (gmailUser && gmailAuthType === 'oauth2' && gmailRefreshToken) {
+      const accessToken = await getFreshGoogleAccessToken(gmailRefreshToken);
+      if (!accessToken) {
+        return { success: false, message: 'Google OAuth token unavailable. Reconnect Gmail in Settings.' };
+      }
+      return { success: true, message: 'Google OAuth2 Gmail connection is active.' };
+    }
     const transporter = await createTransporter(
       gmailUser,
       gmailAppPassword,
@@ -83,12 +125,6 @@ export async function verifyEmailCredentials(
 }
 
 export async function sendApplicationEmail(options: SendEmailOptions) {
-  const transporter = await createTransporter(
-    options.gmailUser,
-    options.gmailAppPassword,
-    options.gmailAuthType,
-    options.gmailRefreshToken
-  );
   const senderEmail = options.gmailUser || process.env.GMAIL_USER;
 
   const attachments: any[] = [];
@@ -105,7 +141,6 @@ export async function sendApplicationEmail(options: SendEmailOptions) {
     });
   }
 
-  // Convert plain text newlines to clean readable HTML formatting while preserving plain text
   const formattedHtml = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; color: #1f2937;">
       ${options.body.replace(/\n/g, '<br/>')}
@@ -126,6 +161,20 @@ export async function sendApplicationEmail(options: SendEmailOptions) {
     mailOptions.references = options.references || options.inReplyTo;
   }
 
+  if (senderEmail && options.gmailAuthType === 'oauth2' && options.gmailRefreshToken) {
+    const accessToken = await getFreshGoogleAccessToken(options.gmailRefreshToken);
+    if (accessToken) {
+      return await sendViaGmailRestApi(mailOptions, accessToken);
+    }
+  }
+
+  const transporter = await createTransporter(
+    options.gmailUser,
+    options.gmailAppPassword,
+    options.gmailAuthType,
+    options.gmailRefreshToken
+  );
+
   const info = await transporter.sendMail(mailOptions);
   return {
     messageId: info.messageId,
@@ -145,12 +194,6 @@ export interface SendHtmlEmailOptions {
 }
 
 export async function sendHtmlEmail(options: SendHtmlEmailOptions) {
-  const transporter = await createTransporter(
-    options.gmailUser,
-    options.gmailAppPassword,
-    options.gmailAuthType,
-    options.gmailRefreshToken
-  );
   const senderEmail = options.gmailUser || process.env.GMAIL_USER;
 
   const mailOptions = {
@@ -160,6 +203,20 @@ export async function sendHtmlEmail(options: SendHtmlEmailOptions) {
     html: options.html,
     text: options.text || options.subject,
   };
+
+  if (senderEmail && options.gmailAuthType === 'oauth2' && options.gmailRefreshToken) {
+    const accessToken = await getFreshGoogleAccessToken(options.gmailRefreshToken);
+    if (accessToken) {
+      return await sendViaGmailRestApi(mailOptions, accessToken);
+    }
+  }
+
+  const transporter = await createTransporter(
+    options.gmailUser,
+    options.gmailAppPassword,
+    options.gmailAuthType,
+    options.gmailRefreshToken
+  );
 
   const info = await transporter.sendMail(mailOptions);
   return {

@@ -15,8 +15,13 @@ interface GoogleOAuthStatePayload {
 const accessTokenCache = new Map<string, { accessToken: string; expiresAt: number }>();
 
 export function getGoogleOAuthConfig() {
-  const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+  const rawClientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
+  const clientId = rawClientId
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const rawSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+  const clientSecret = rawSecret.replace(/^['"]|['"]$/g, '');
   return {
     clientId,
     clientSecret,

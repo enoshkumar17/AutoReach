@@ -94,16 +94,85 @@ export async function checkInboxForReplies(options?: CheckRepliesOptions) {
     return { success: true, checked: 0, newReplies: 0, message: 'No applications awaiting reply.' };
   }
 
-  let imapAuth: { user: string; pass?: string; accessToken?: string };
   if (useOAuth2) {
     const accessToken = await getFreshGoogleAccessToken(options?.refreshToken);
     if (!accessToken) {
       return { success: false, message: 'Google OAuth token unavailable. Reconnect Gmail in Settings.' };
     }
-    imapAuth = { user, accessToken };
-  } else {
-    imapAuth = { user, pass };
+
+    let newRepliesCount = 0;
+    const updatedApps: any[] = [];
+
+    try {
+      for (const app of pendingApps) {
+        const afterSec = app.sentAt ? Math.floor(new Date(app.sentAt).getTime() / 1000) : Math.floor((Date.now() - 30 * 86400_000) / 1000);
+        const q = `from:${app.recipientEmail} after:${afterSec}`;
+        const listRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(q)}&maxResults=3`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+
+        if (!listRes.ok) {
+          const errJson: any = await listRes.json().catch(() => ({}));
+          throw new Error(errJson?.error?.message || `Gmail REST search failed (HTTP ${listRes.status})`);
+        }
+
+        const listData: any = await listRes.json();
+        const latestMsg = listData.messages?.[0];
+        if (!latestMsg?.id) continue;
+
+        let replySubject = 'Reply received';
+        let replyDate = new Date();
+
+        const msgRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages/${latestMsg.id}?format=metadata&metadataHeaders=Subject&metadataHeaders=Date`,
+          { headers: { Authorization: `Bearer ${accessToken}` } }
+        );
+        if (msgRes.ok) {
+          const msgData: any = await msgRes.json();
+          const headers: Array<{ name: string; value: string }> = msgData.payload?.headers || [];
+          const subj = headers.find((h) => h.name.toLowerCase() === 'subject')?.value;
+          const dateVal = headers.find((h) => h.name.toLowerCase() === 'date')?.value;
+          if (subj) replySubject = subj;
+          if (dateVal && !Number.isNaN(Date.parse(dateVal))) replyDate = new Date(dateVal);
+        }
+
+        const sentiment = await classifyReplySentiment(replySubject, replySubject);
+        let newStatus = 'REPLIED';
+        if (sentiment === 'INTERVIEW') newStatus = 'INTERVIEW';
+        else if (sentiment === 'REJECTED') newStatus = 'REJECTED';
+
+        const updated = await prisma.application.update({
+          where: { id: app.id },
+          data: {
+            status: newStatus,
+            sentiment,
+            replySnippet: replySubject,
+            notes: `[${sentiment}] ${replySubject} (Received on ${replyDate.toLocaleDateString()})`,
+          },
+        });
+
+        newRepliesCount++;
+        updatedApps.push(updated);
+      }
+
+      return {
+        success: true,
+        checked: pendingApps.length,
+        newReplies: newRepliesCount,
+        updatedApps,
+        message: `Checked ${pendingApps.length} application(s) via Gmail API. Found ${newRepliesCount} new response(s).`,
+      };
+    } catch (error: any) {
+      console.error('[ReplyDetector] Gmail REST error checking replies:', error);
+      return {
+        success: false,
+        message: error.message || 'Failed to check inbox via Gmail API.',
+      };
+    }
   }
+
+  const imapAuth: { user: string; pass?: string } = { user, pass };
 
   const client = new ImapFlow({
     host: 'imap.gmail.com',

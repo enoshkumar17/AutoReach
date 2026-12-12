@@ -10,6 +10,7 @@ import { LiveOpeningsFeed } from './components/LiveOpeningsFeed';
 import { CompanyHiringCycles } from './components/CompanyHiringCycles';
 import { HackathonsDirectory } from './components/HackathonsDirectory';
 import { StudentPrograms } from './components/StudentPrograms';
+import { WhatsAppUpdates } from './components/WhatsAppUpdates';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { AuthModal } from './components/AuthModal';
 import { AutoReachLogo } from './components/AutoReachLogo';
@@ -550,6 +551,7 @@ export default function App() {
     cycles: 'Hiring Cycles',
     hackathons: 'Hackathons',
     programs: 'Student Programs',
+    whatsapp: 'WhatsApp Updates',
     about: 'About AutoReach',
     profile: 'Candidate Profile & Resume',
     settings: 'Settings & Gmail Setup',
@@ -785,6 +787,13 @@ export default function App() {
             userId={user?.id}
             syncedRegisteredIds={user ? userSyncState.programRegistered : undefined}
             onSyncRegister={(id, active) => handleSyncItemState('program_registered', id, active)}
+          />
+        )}
+
+        {/* 6. WhatsApp Channels Updates Tab */}
+        {activeTab === 'whatsapp' && (
+          <WhatsAppUpdates
+            onSelectCompanyForPitch={handleSelectCompanyForPitch}
           />
         )}
 

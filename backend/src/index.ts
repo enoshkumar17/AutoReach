@@ -18,8 +18,10 @@ import liveListingsRoutes from './routes/liveListings.routes.js';
 import notificationsRoutes from './routes/notifications.routes.js';
 import userStateRoutes from './routes/userState.routes.js';
 import cronRoutes from './routes/cron.routes.js';
+import whatsappRoutes from './routes/whatsapp.routes.js';
 import { checkAllUsersInboxesForReplies } from './services/replyDetector.js';
 import { syncLiveListings } from './services/liveTracker.js';
+import { syncWhatsAppChannels } from './services/whatsappChannels.js';
 import { processAndNotifyListings } from './services/jobAlertEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -77,6 +79,7 @@ app.use('/api/live-listings', liveListingsRoutes);
 app.use('/api/notifications', notificationsRoutes);
 app.use('/api/user-state', userStateRoutes);
 app.use('/api/cron', cronRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 // Production: Serve static frontend build if present
 const possibleFrontendPaths = [
@@ -118,6 +121,7 @@ app.listen(PORT, () => {
       try {
         console.log('[JobAlertEngine] Running periodic live ATS scan for new batch opportunities...');
         const listings = await syncLiveListings(true);
+        await syncWhatsAppChannels(false).catch(() => {});
         const result = await processAndNotifyListings(listings);
         if (result.matchedCount > 0) {
           console.log(`[JobAlertEngine] Dispatched ${result.emailsSent} new job alerts (${result.matchedCount} matches).`);

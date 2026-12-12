@@ -197,3 +197,53 @@ export interface NotificationItem {
   emailSent: boolean;
   createdAt: string;
 }
+
+export interface WhatsAppChannelItem {
+  id: number;
+  inviteCode: string;
+  channelUrl: string;
+  name: string;
+  description?: string | null;
+  followerLabel?: string | null;
+  avatarUrl?: string | null;
+  telegramMirror?: string | null;
+  syncMode: 'mirror_sync' | 'channel_directory' | string;
+  updatesCount: number;
+  lastSyncedAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface WhatsAppUpdateItem {
+  id: number;
+  channelId: number;
+  channelName: string;
+  channelUrl: string;
+  channelFollowerLabel?: string | null;
+  title: string;
+  company: string;
+  roleType: string;
+  category: string;
+  location?: string | null;
+  eligibleBatches: number[];
+  stipend?: string | null;
+  deadlineLabel?: string | null;
+  applyUrl?: string | null;
+  sourceUrl?: string | null;
+  rawMessage: string;
+  extractedSummary: string;
+  isJobDrop: boolean;
+  ingestedBy: string;
+  postedAt: string;
+}
+
+export interface WhatsAppFeedResponse {
+  channels: WhatsAppChannelItem[];
+  updates: WhatsAppUpdateItem[];
+  lastSyncedAt: string | null;
+  stats: {
+    channelsCount: number;
+    autoSyncedChannels: number;
+    jobDropsCount: number;
+    totalUpdates: number;
+  };
+}

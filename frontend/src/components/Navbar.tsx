@@ -17,6 +17,7 @@ export type TabType =
   | 'cycles'
   | 'hackathons'
   | 'programs'
+  | 'whatsapp'
   | 'about'
   | 'profile'
   | 'settings';
@@ -76,6 +77,11 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'cycles', label: 'Hiring cycles' },
     { id: 'hackathons', label: 'Hackathons' },
     { id: 'programs', label: 'Programs' },
+    {
+      id: 'whatsapp',
+      label: 'WhatsApp updates',
+      badge: <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />,
+    },
     {
       id: 'profile',
       label: 'Profile',

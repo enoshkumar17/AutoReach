@@ -229,3 +229,49 @@ export async function apiPruneArchivedUserState(keepKeys: string[]): Promise<boo
     return false;
   }
 }
+
+export async function apiGetWhatsAppFeed() {
+  const res = await fetch('/api/whatsapp/feed');
+  if (!res.ok) throw new Error('Failed to load WhatsApp updates');
+  return res.json();
+}
+
+export async function apiSyncWhatsAppChannels() {
+  const res = await fetch('/api/whatsapp/sync', { method: 'POST' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Sync failed');
+  return data;
+}
+
+export async function apiAddWhatsAppChannel(payload: {
+  channelUrl: string;
+  name?: string;
+  telegramMirror?: string;
+}) {
+  const res = await fetch('/api/whatsapp/channels', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to add channel');
+  return data;
+}
+
+export async function apiDeleteWhatsAppChannel(id: number) {
+  const res = await fetch(`/api/whatsapp/channels/${id}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to delete channel');
+  return data;
+}
+
+export async function apiIngestWhatsAppPost(payload: { channelId?: number; rawText: string }) {
+  const res = await fetch('/api/whatsapp/ingest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to extract post');
+  return data;
+}
