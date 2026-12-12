@@ -134,3 +134,60 @@ model PasswordResetToken {
 
   @@index([userId, expiresAt])
 }
+
+model TrackedBoard {
+  id            Int       @id @default(autoincrement())
+  company       String
+  slug          String
+  provider      String    // greenhouse, ashby, lever, workable, recruitee, pinpoint, gem, teamtailor, rippling, workday
+  boardToken    String
+  workdayHost   String?
+  workdaySite   String?
+  domain        String?
+  ecosystem     String    @default("tech") // bigtech, mnc, unicorn, startup, ai
+  isActive      Boolean   @default(true)
+  failCount     Int       @default(0)
+  lastSuccessAt DateTime?
+  lastSyncedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([provider, slug])
+  @@index([provider, isActive])
+}
+
+model HarvestedJob {
+  id                  Int       @id @default(autoincrement())
+  externalKey         String    @unique
+  canonicalUrl        String
+  company             String
+  companySlug         String
+  ecosystem           String    @default("tech")
+  title               String
+  category            String
+  categoryLabel       String
+  roleType            String
+  locationsJson       String
+  descriptionText     String?
+  requirementsJson    String?
+  contentHash         String?
+  eligibleBatchesJson String
+  batchConfidence     String    @default("term_inferred") // jd_explicit, term_inferred, role_standard, ai_verified
+  batchEvidence       String?
+  degreeRequired      String
+  durationMonths      Int?
+  stipend             String
+  minYoe              Int?
+  maxYoe              Int?
+  source              String    // direct_ats, workday, remote_feed, github_tracker
+  provider            String    // greenhouse, ashby, lever, workday, workable, etc.
+  status              String    @default("open") // open, closed
+  missCount           Int       @default(0)
+  postedAt            DateTime
+  firstSeenAt         DateTime  @default(now())
+  lastSeenAt          DateTime  @default(now())
+  closedAt            DateTime?
+
+  @@index([status, postedAt])
+  @@index([companySlug])
+}

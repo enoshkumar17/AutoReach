@@ -139,6 +139,8 @@ export interface LiveListingItem {
   id: string;
   company: string;
   companySlug: string;
+  ecosystem?: string;
+  provider?: string;
   title: string;
   category: 'swe' | 'data_ml' | 'quant' | 'hardware' | 'product' | 'general';
   categoryLabel: string;
@@ -152,11 +154,15 @@ export interface LiveListingItem {
   deadline: string;
   eligibleBatches: number[];
   eligibleBatchesLabel: string;
+  batchConfidence?: 'jd_explicit' | 'term_inferred' | 'role_standard' | 'ai_verified';
+  batchEvidence?: string;
   degreeRequired: string;
   durationMonths: number | null;
   stipend: string;
+  descriptionSummary?: string;
+  requirements?: string[];
   url: string;
-  source: 'direct_ats' | 'official_feed';
+  source: 'direct_ats' | 'workday' | 'remote_feed' | 'official_feed';
   status: 'open' | 'closed';
   closedAt?: string | null;
   closedAgoLabel?: string | null;

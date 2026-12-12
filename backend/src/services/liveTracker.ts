@@ -1,5 +1,23 @@
-import { harvestAllAtsJobs } from '../harvester/index.js';
-import { isStudentRole, isIndiaOrRemoteLocation, categorizeRole } from '../harvester/filter.js';
+import { prisma } from '../prisma.js';
+import {
+  harvestAllAtsJobs,
+  discoverBoardsFromUrls,
+  persistHarvestedJobs,
+  HarvestedJob,
+} from '../harvester/index.js';
+import {
+  isStudentRole,
+  isIndiaOrRemoteLocation,
+  isJdIneligibleForIndianStudents,
+  categorizeRole,
+} from '../harvester/filter.js';
+import { BOT_USER_AGENT, canonicalizeJobUrl } from '../harvester/utils.js';
+import { analyzeJobEligibility } from '../harvester/batchExtractor.js';
+import { determineRoleType } from '../harvester/providers/shared.js';
+import {
+  fetchRemoteOkStudentJobs,
+  fetchWeWorkRemotelyJobs,
+} from '../harvester/providers/remoteFeeds.js';
 
 export interface EnrichedMetadata {
   eligible_batches?: number[];
@@ -33,6 +51,8 @@ export interface LiveListingItem {
   id: string;
   company: string;
   companySlug: string;
+  ecosystem?: string;
+  provider?: string;
   title: string;
   category: 'swe' | 'data_ml' | 'quant' | 'hardware' | 'product' | 'general';
   categoryLabel: string;
@@ -42,161 +62,143 @@ export interface LiveListingItem {
   postedAgoLabel: string;
   hoursOld: number;
   daysOld: number;
-  isUrgentFresh: boolean; // Posted within last 48 hours
+  isUrgentFresh: boolean;
   deadline: string;
   eligibleBatches: number[];
   eligibleBatchesLabel: string;
+  batchConfidence?: 'jd_explicit' | 'term_inferred' | 'role_standard' | 'ai_verified';
+  batchEvidence?: string;
   degreeRequired: string;
   durationMonths: number | null;
   stipend: string;
+  descriptionSummary?: string;
+  requirements?: string[];
   url: string;
-  source: 'direct_ats' | 'official_feed';
+  source: 'direct_ats' | 'workday' | 'remote_feed' | 'official_feed';
   status: 'open' | 'closed';
   closedAt?: string | null;
   closedAgoLabel?: string | null;
 }
 
-// In-memory cache for ultra-fast queries
-let cachedListings: LiveListingItem[] = [];
 let lastFetchedAt: Date | null = null;
-const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes TTL
+const CACHE_TTL_MS = 15 * 60 * 1000;
+let syncInFlight: Promise<LiveListingItem[]> | null = null;
 
-// Helper to calculate hours/days ago
 function calculateAge(dateStr?: string, fallbackIso?: string): { hours: number; days: number; label: string } {
-  const targetDate = dateStr ? new Date(dateStr) : (fallbackIso ? new Date(fallbackIso) : new Date());
-  const now = new Date();
-  const diffMs = Math.max(0, now.getTime() - targetDate.getTime());
+  const targetDate = dateStr ? new Date(dateStr) : fallbackIso ? new Date(fallbackIso) : new Date();
+  const validMs = Number.isNaN(targetDate.getTime()) ? Date.now() : targetDate.getTime();
+  const diffMs = Math.max(0, Date.now() - validMs);
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
   const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
 
   let label = 'Recently';
-  if (hours < 1) {
-    label = 'Just now';
-  } else if (hours < 24) {
-    label = `${hours}h ago`;
-  } else if (days === 1) {
-    label = 'Yesterday';
-  } else if (days < 30) {
-    label = `${days}d ago`;
-  } else {
-    label = `${Math.floor(days / 30)}mo ago`;
-  }
+  if (hours < 1) label = 'Just now';
+  else if (hours < 24) label = `${hours}h ago`;
+  else if (days === 1) label = 'Yesterday';
+  else if (days < 30) label = `${days}d ago`;
+  else label = `${Math.floor(days / 30)}mo ago`;
 
   return { hours, days, label };
 }
 
-// Determine role type (Summer, 6-month, PPO, or Full-time)
-function determineRoleType(title: string, durationMonths?: number | null, term?: string): LiveListingItem['roleType'] {
-  const t = title.toLowerCase();
-  const tm = (term || '').toLowerCase();
-
-  if (t.includes('6-month') || t.includes('6 month') || (durationMonths && durationMonths >= 5 && durationMonths <= 6)) {
-    return '6-Month Intern';
-  }
-  if (tm.includes('summer') || (durationMonths && durationMonths <= 3) || t.includes('summer')) {
-    return 'Summer Intern';
-  }
-  if (t.includes('full-time') || t.includes('full time') || t.includes('graduate') || t.includes('fresher') || t.includes('sde 1') || t.includes('engineer i')) {
-    return 'PPO / Full-Time';
-  }
-  return 'Internship';
-}
-
 /**
- * Fetch verified canonical tech postings from Sarthzk/internship-tracker
- * Strictly filtered to college student internships and campus placements.
+ * Fetches supplementary India student listings from Sarthzk/internship-tracker AND promotes
+ * any Workday/Greenhouse/Ashby/Lever/Workable URLs discovered inside it into TrackedBoard.
  */
-async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
+async function fetchCanonicalListings(): Promise<HarvestedJob[]> {
   try {
-    const res = await fetch('https://raw.githubusercontent.com/Sarthzk/internship-tracker/main/data/listings.json', {
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AutoReach/5.0',
-      },
-    });
-
+    const res = await fetch(
+      'https://raw.githubusercontent.com/Sarthzk/internship-tracker/main/data/listings.json',
+      {
+        signal: AbortSignal.timeout(10000),
+        headers: { 'User-Agent': BOT_USER_AGENT },
+      }
+    );
     if (!res.ok) return [];
     const rawList: RawSarthzkListing[] = (await res.json()) as RawSarthzkListing[];
     if (!Array.isArray(rawList)) return [];
 
-    return rawList
-      .filter((item) => {
-        // 1. Strict student role validation (purges senior, staff, sales, marketing, non-tech)
-        if (!isStudentRole(item.title)) {
-          return false;
-        }
+    // Self-discover new ATS boards (especially Workday, Greenhouse, Lever, Ashby) automatically
+    await discoverBoardsFromUrls(
+      rawList
+        .filter((x) => x.status === 'open')
+        .map((x) => ({ url: x.url, company: x.company }))
+    ).catch(() => 0);
 
-        // 2. Strict location validation (India or India-remote only)
-        if (!isIndiaOrRemoteLocation(item.locations)) {
-          return false;
-        }
+    const results: HarvestedJob[] = [];
+    for (const item of rawList) {
+      if (!isStudentRole(item.title)) continue;
+      if (!isIndiaOrRemoteLocation(item.locations)) continue;
 
-        // 3. Status filter: Keep all open jobs. If closed, only keep if closed within 7 days
-        if (item.status === 'closed') {
-          const closedDate = item.closed_at ? new Date(item.closed_at) : (item.date_posted ? new Date(item.date_posted) : null);
-          if (!closedDate) return false;
-          const daysOld = Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24));
-          return daysOld <= 7;
-        }
+      if (item.status === 'closed') {
+        const closedDate = item.closed_at
+          ? new Date(item.closed_at)
+          : item.date_posted
+            ? new Date(item.date_posted)
+            : null;
+        if (!closedDate) continue;
+        const daysOld = Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysOld > 7) continue;
+      }
 
-        return true;
-      })
-      .map((item) => {
-        const age = calculateAge(item.date_posted, item.first_seen);
-        const isClosed = item.status === 'closed';
-        const isUrgentFresh = age.hours <= 48 && !isClosed;
-        const catInfo = categorizeRole(item.title, item.category);
-        const duration = item.enrichment?.duration_months || null;
-        const roleType = determineRoleType(item.title, duration, item.enrichment?.term);
+      const age = calculateAge(item.date_posted, item.first_seen);
+      const isClosed = item.status === 'closed';
+      const catInfo = categorizeRole(item.title, item.category);
+      const duration = item.enrichment?.duration_months || null;
+      const roleType = determineRoleType(item.title, item.enrichment?.term, duration);
 
-        const batches = Array.isArray(item.enrichment?.eligible_batches) && item.enrichment!.eligible_batches.length > 0
-          ? item.enrichment!.eligible_batches
-          : [2026, 2027]; // Tech internships in India currently recruit 2026/2027 batches
-
-        const batchesLabel = batches.map((b) => `Batch ${b}`).join(', ');
-
-        let deadline = 'Rolling (Closes in 24-48h once full)';
-        let closedAgoLabel: string | null = null;
-
-        if (isClosed) {
-          deadline = 'Closed';
-          const closedDate = item.closed_at ? new Date(item.closed_at) : (item.date_posted ? new Date(item.date_posted) : new Date());
-          const closedDaysOld = Math.max(0, Math.floor((Date.now() - closedDate.getTime()) / (1000 * 60 * 60 * 24)));
-          closedAgoLabel = closedDaysOld === 0 ? 'Closed today' : closedDaysOld === 1 ? 'Closed yesterday' : `Closed ${closedDaysOld}d ago`;
-        }
-
-        let stipend = item.enrichment?.stipend || 'Competitive (Standard Industry Stipend)';
-        if (!stipend || stipend === 'null') {
-          stipend = 'Competitive';
-        }
-
-        return {
-          id: item.id || `feed:${item.company_slug}:${item.external_id || Math.random().toString(36).slice(2)}`,
-          company: item.company,
-          companySlug: item.company_slug,
-          title: item.title,
-          category: catInfo.category,
-          categoryLabel: catInfo.label,
-          roleType: roleType,
-          locations: Array.isArray(item.locations) && item.locations.length > 0 ? item.locations : ['India (Bangalore / Hyderabad)'],
-          datePosted: item.date_posted || (item.first_seen ? item.first_seen.split('T')[0] : 'Recent'),
-          postedAgoLabel: age.label,
-          hoursOld: age.hours,
-          daysOld: age.days,
-          isUrgentFresh: isUrgentFresh,
-          deadline: deadline,
-          eligibleBatches: batches,
-          eligibleBatchesLabel: batchesLabel,
-          degreeRequired: item.enrichment?.degree || "Bachelor's / Master's degree in CS or related",
-          durationMonths: duration,
-          stipend: stipend,
-          url: item.url,
-          source: 'official_feed' as const,
-          status: isClosed ? ('closed' as const) : ('open' as const),
-          closedAt: item.closed_at || null,
-          closedAgoLabel: closedAgoLabel,
-        };
+      // IMPORTANT: Run real batch extractor even when enrichment.eligible_batches is []
+      const eligibility = analyzeJobEligibility({
+        title: `${item.title} ${item.enrichment?.term || ''}`.trim(),
+        descriptionText: item.enrichment?.term ? `Term: ${item.enrichment.term}` : '',
+        roleType,
+        structuredCompensation: item.enrichment?.stipend,
+        explicitBatches: item.enrichment?.eligible_batches,
+        explicitDegree: item.enrichment?.degree,
+        explicitDurationMonths: duration,
       });
+
+      const canonical = canonicalizeJobUrl(item.url);
+      const isWorkdayLink = item.url.includes('myworkdayjobs.com');
+
+      results.push({
+        id: item.id || `feed:${item.company_slug}:${canonical.slice(-24)}`,
+        canonicalUrl: canonical,
+        company: item.company,
+        companySlug: item.company_slug,
+        ecosystem: 'bigtech',
+        title: item.title,
+        category: catInfo.category,
+        categoryLabel: catInfo.label,
+        roleType,
+        locations:
+          Array.isArray(item.locations) && item.locations.length > 0
+            ? item.locations
+            : ['India (Bangalore / Hyderabad)'],
+        requirements: eligibility.requirements,
+        datePosted: item.date_posted || (item.first_seen ? item.first_seen.split('T')[0] : new Date().toISOString().split('T')[0]),
+        postedAgoLabel: age.label,
+        hoursOld: age.hours,
+        daysOld: age.days,
+        isUrgentFresh: age.hours <= 48 && !isClosed,
+        deadline: isClosed ? 'Closed' : 'Rolling',
+        eligibleBatches: eligibility.eligibleBatches,
+        eligibleBatchesLabel: eligibility.eligibleBatchesLabel,
+        batchConfidence: eligibility.batchConfidence,
+        batchEvidence: eligibility.batchEvidence,
+        degreeRequired: eligibility.degreeRequired,
+        durationMonths: eligibility.durationMonths,
+        stipend: eligibility.stipend,
+        minYoe: eligibility.minYoe,
+        maxYoe: eligibility.maxYoe,
+        url: item.url,
+        source: isWorkdayLink ? 'workday' : 'official_feed',
+        provider: isWorkdayLink ? 'workday' : 'tracker',
+        status: isClosed ? 'closed' : 'open',
+      });
+    }
+
+    return results;
   } catch (err: any) {
     console.warn(`[LiveTracker] Canonical feed fetch notice: ${err.message}`);
     return [];
@@ -204,59 +206,281 @@ async function fetchCanonicalListings(): Promise<LiveListingItem[]> {
 }
 
 /**
- * Sync all live listings across direct verified ATS endpoints and canonical verified student feed.
- * Deduplicates, prioritizes open & fresh listings, and caches in memory.
+ * Fetches global remote / India-eligible new-grad & internship roles from SimplifyJobs listings.json
  */
-export async function syncLiveListings(forceRefresh = false): Promise<LiveListingItem[]> {
-  const isCacheValid = cachedListings.length > 0 && lastFetchedAt && (Date.now() - lastFetchedAt.getTime() < CACHE_TTL_MS);
+async function fetchSimplifyRemoteAndIndiaJobs(): Promise<HarvestedJob[]> {
+  const urls = [
+    'https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json',
+    'https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json',
+  ];
 
-  if (!forceRefresh && isCacheValid) {
-    return cachedListings;
+  const collected: HarvestedJob[] = [];
+
+  for (const feedUrl of urls) {
+    try {
+      const res = await fetch(feedUrl, {
+        signal: AbortSignal.timeout(9000),
+        headers: { 'User-Agent': BOT_USER_AGENT },
+      });
+      if (!res.ok) continue;
+      const items: any[] = (await res.json()) as any[];
+      if (!Array.isArray(items)) continue;
+
+      const isNewGradFeed = feedUrl.includes('New-Grad');
+
+      for (const item of items) {
+        if (item.active === false || item.is_visible === false) continue;
+        const title = String(item.title || '');
+        const company = String(item.company_name || '');
+        const url = String(item.url || '');
+        const locs: string[] = Array.isArray(item.locations) ? item.locations : [];
+
+        if (!title || !company || !url) continue;
+        if (!isStudentRole(title)) continue;
+        if (!isIndiaOrRemoteLocation(locs)) continue;
+        if (isJdIneligibleForIndianStudents(`${title} ${(item.terms || []).join(' ')}`, locs)) continue;
+
+        const termsStr = Array.isArray(item.terms) ? item.terms.join(', ') : '';
+        const roleType = isNewGradFeed ? 'PPO / Full-Time' : determineRoleType(`${title} ${termsStr}`);
+
+        const eligibility = analyzeJobEligibility({
+          title: `${title} ${termsStr}`.trim(),
+          descriptionText: termsStr ? `Terms: ${termsStr}` : '',
+          roleType,
+        });
+
+        const catInfo = categorizeRole(title, item.category);
+        const postedTs = typeof item.date_posted === 'number' ? item.date_posted * 1000 : Date.now();
+        const age = calculateAge(new Date(postedTs).toISOString());
+
+        collected.push({
+          id: `simplify:${item.id || canonicalizeJobUrl(url).slice(-24)}`,
+          canonicalUrl: canonicalizeJobUrl(url),
+          company,
+          companySlug: company.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          ecosystem: 'startup',
+          title,
+          category: catInfo.category,
+          categoryLabel: catInfo.label,
+          roleType,
+          locations: locs.slice(0, 4),
+          requirements: eligibility.requirements,
+          datePosted: new Date(postedTs).toISOString().split('T')[0],
+          postedAgoLabel: age.label,
+          hoursOld: age.hours,
+          daysOld: age.days,
+          isUrgentFresh: age.hours <= 48,
+          deadline: 'Rolling',
+          eligibleBatches: eligibility.eligibleBatches,
+          eligibleBatchesLabel: eligibility.eligibleBatchesLabel,
+          batchConfidence: eligibility.batchConfidence,
+          batchEvidence: eligibility.batchEvidence,
+          degreeRequired: eligibility.degreeRequired,
+          durationMonths: eligibility.durationMonths,
+          stipend: eligibility.stipend,
+          minYoe: eligibility.minYoe,
+          maxYoe: eligibility.maxYoe,
+          url,
+          source: 'official_feed',
+          provider: 'simplify',
+          status: 'open',
+        });
+      }
+    } catch (_) {}
   }
 
-  console.log('[LiveTracker] Fetching verified student internship and placement postings...');
+  // Promote discovered ATS links from SimplifyJobs into TrackedBoard automatically
+  if (collected.length > 0) {
+    await discoverBoardsFromUrls(collected.map((c) => ({ url: c.url, company: c.company }))).catch(() => 0);
+  }
 
-  const [directAtsListings, canonicalListings] = await Promise.all([
-    harvestAllAtsJobs({ verifyLinks: false }).catch((err) => {
-      console.warn('[LiveTracker] Notice during direct ATS harvest:', err.message);
-      return [];
-    }),
-    fetchCanonicalListings(),
-  ]);
+  return collected;
+}
 
-  // Combine and deduplicate by company + role title
-  const combined = [...directAtsListings, ...canonicalListings];
-  const seenKeys = new Set<string>();
-  const deduplicated: LiveListingItem[] = [];
+function sourcePriority(source: string): number {
+  if (source === 'direct_ats') return 4;
+  if (source === 'workday') return 3;
+  if (source === 'remote_feed') return 2;
+  return 1;
+}
 
-  for (const item of combined) {
-    const key = `${item.company.toLowerCase()}:${item.title.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      deduplicated.push(item);
+/**
+ * Reads all persisted live + recently closed postings from Neon PostgreSQL and deduplicates
+ * across sources (Direct ATS > Workday > Remote Feeds > GitHub Trackers).
+ */
+export async function readPersistedListingsFromDb(): Promise<LiveListingItem[]> {
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+
+  const rows = await prisma.harvestedJob.findMany({
+    where: {
+      OR: [
+        { status: 'open' },
+        { status: 'closed', closedAt: { gte: sevenDaysAgo } },
+      ],
+    },
+    orderBy: [{ status: 'desc' }, { postedAt: 'desc' }],
+  });
+
+  // Sort rows by source priority first so Direct ATS / Workday always win deduplication over syndicated feeds
+  rows.sort((a, b) => sourcePriority(b.source) - sourcePriority(a.source));
+
+  const seenUrls = new Set<string>();
+  const seenCompanyTitle = new Set<string>();
+  const items: LiveListingItem[] = [];
+
+  for (const row of rows) {
+    const canonUrl = row.canonicalUrl;
+    const compTitleKey = `${row.company.toLowerCase().replace(/[^a-z0-9]/g, '')}:${row.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')}`;
+
+    if (seenUrls.has(canonUrl) || seenCompanyTitle.has(compTitleKey)) {
+      continue;
     }
+    seenUrls.add(canonUrl);
+    seenCompanyTitle.add(compTitleKey);
+
+    let locations: string[] = ['India / Remote'];
+    let batches: number[] = [2027, 2028];
+    let requirements: string[] = [];
+
+    try {
+      const parsedLocs = JSON.parse(row.locationsJson);
+      if (Array.isArray(parsedLocs) && parsedLocs.length > 0) locations = parsedLocs;
+    } catch {}
+
+    if (!isStudentRole(row.title) || !isIndiaOrRemoteLocation(locations)) {
+      continue;
+    }
+    try {
+      const parsedBatches = JSON.parse(row.eligibleBatchesJson);
+      if (Array.isArray(parsedBatches) && parsedBatches.length > 0) batches = parsedBatches;
+    } catch {}
+    try {
+      if (row.requirementsJson) {
+        const parsedReqs = JSON.parse(row.requirementsJson);
+        if (Array.isArray(parsedReqs)) requirements = parsedReqs;
+      }
+    } catch {}
+
+    const age = calculateAge(row.postedAt.toISOString(), row.firstSeenAt.toISOString());
+    const isClosed = row.status === 'closed';
+    let closedAgoLabel: string | null = null;
+    if (isClosed) {
+      const closedMs = (row.closedAt || row.lastSeenAt).getTime();
+      const closedDays = Math.max(0, Math.floor((Date.now() - closedMs) / (1000 * 60 * 60 * 24)));
+      closedAgoLabel = closedDays === 0 ? 'Closed today' : closedDays === 1 ? 'Closed yesterday' : `Closed ${closedDays}d ago`;
+    }
+
+    // Build clean description summary from actual stored JD text
+    const descClean = (row.descriptionText || '').trim();
+    const summaryLines = descClean
+      ? descClean
+          .split('\n')
+          .map((l) => l.replace(/^[•\-*\s]+/, '').trim())
+          .filter((l) => l.length >= 25 && !/equal opportunity|e-verify|401k|benefits/i.test(l))
+          .slice(0, 2)
+      : [];
+    const descriptionSummary = summaryLines.join(' ').slice(0, 380) || undefined;
+
+    items.push({
+      id: row.externalKey,
+      company: row.company,
+      companySlug: row.companySlug,
+      ecosystem: row.ecosystem,
+      provider: row.provider,
+      title: row.title,
+      category: (row.category as LiveListingItem['category']) || 'swe',
+      categoryLabel: row.categoryLabel,
+      roleType: (row.roleType as LiveListingItem['roleType']) || 'Internship',
+      locations,
+      datePosted: row.postedAt.toISOString().split('T')[0],
+      postedAgoLabel: age.label,
+      hoursOld: age.hours,
+      daysOld: age.days,
+      isUrgentFresh: age.hours <= 48 && !isClosed,
+      deadline: isClosed ? 'Closed' : 'Rolling',
+      eligibleBatches: batches,
+      eligibleBatchesLabel: batches.map((b) => `Batch ${b}`).join(', '),
+      batchConfidence: (row.batchConfidence as LiveListingItem['batchConfidence']) || 'term_inferred',
+      batchEvidence: row.batchEvidence || undefined,
+      degreeRequired: row.degreeRequired,
+      durationMonths: row.durationMonths,
+      stipend: row.stipend,
+      descriptionSummary,
+      requirements,
+      url: row.canonicalUrl,
+      source: (row.source as LiveListingItem['source']) || 'direct_ats',
+      status: isClosed ? 'closed' : 'open',
+      closedAt: row.closedAt ? row.closedAt.toISOString() : null,
+      closedAgoLabel,
+    });
   }
 
-  // Sort:
-  // 1. Open status first
-  // 2. Urgent fresh (<48h) first
-  // 3. Newer date posted (lowest hoursOld)
-  deduplicated.sort((a, b) => {
+  // Sort: open first, then <48h urgent first, then newest
+  items.sort((a, b) => {
     if (a.status === 'open' && b.status !== 'open') return -1;
     if (a.status !== 'open' && b.status === 'open') return 1;
-
     if (a.isUrgentFresh && !b.isUrgentFresh) return -1;
     if (!a.isUrgentFresh && b.isUrgentFresh) return 1;
-
     return a.hoursOld - b.hoursOld;
   });
 
-  cachedListings = deduplicated;
-  lastFetchedAt = new Date();
+  return items;
+}
 
-  console.log(`[LiveTracker] Successfully synced ${cachedListings.length} student tech postings (${cachedListings.filter(l => l.status === 'open').length} open, ${cachedListings.filter(l => l.isUrgentFresh).length} fresh in <48h).`);
+/**
+ * Full incremental ATS + startup sync backed by Neon PostgreSQL.
+ */
+export async function syncLiveListings(forceRefresh = false): Promise<LiveListingItem[]> {
+  if (!forceRefresh && lastFetchedAt && Date.now() - lastFetchedAt.getTime() < CACHE_TTL_MS) {
+    const dbRows = await readPersistedListingsFromDb();
+    if (dbRows.length > 0) return dbRows;
+  }
 
-  return cachedListings;
+  if (syncInFlight) {
+    return syncInFlight;
+  }
+
+  syncInFlight = (async () => {
+    try {
+      console.log('[LiveTracker] Starting incremental self-contained ATS & startup harvest...');
+
+      const [, canonicalJobs, remoteOkJobs, wwrJobs, simplifyJobs] = await Promise.all([
+        harvestAllAtsJobs({ maxWorkdayBoardsPerRun: 4, maxStandardBoardsPerRun: 45 }).catch((err) => {
+          console.warn('[LiveTracker] ATS harvest notice:', err.message);
+          return [];
+        }),
+        fetchCanonicalListings(),
+        fetchRemoteOkStudentJobs(),
+        fetchWeWorkRemotelyJobs(),
+        fetchSimplifyRemoteAndIndiaJobs(),
+      ]);
+
+      await persistHarvestedJobs([
+        ...canonicalJobs,
+        ...remoteOkJobs,
+        ...wwrJobs,
+        ...simplifyJobs,
+      ]);
+
+      lastFetchedAt = new Date();
+      const persisted = await readPersistedListingsFromDb();
+      const batchCounts = {
+        b2026: persisted.filter((l) => l.status === 'open' && l.eligibleBatches.includes(2026)).length,
+        b2027: persisted.filter((l) => l.status === 'open' && l.eligibleBatches.includes(2027)).length,
+        b2028: persisted.filter((l) => l.status === 'open' && l.eligibleBatches.includes(2028)).length,
+      };
+      console.log(
+        `[LiveTracker] Synced ${persisted.length} total roles (${persisted.filter((l) => l.status === 'open').length} open | 2026:${batchCounts.b2026}, 2027:${batchCounts.b2027}, 2028:${batchCounts.b2028}).`
+      );
+      return persisted;
+    } finally {
+      syncInFlight = null;
+    }
+  })();
+
+  return syncInFlight;
 }
 
 export interface ListingsQueryOptions {
@@ -268,41 +492,40 @@ export interface ListingsQueryOptions {
 }
 
 export async function getLiveListings(options: ListingsQueryOptions = {}) {
-  const all = await syncLiveListings(false);
+  let all = await readPersistedListingsFromDb();
+  if (all.length === 0) {
+    all = await syncLiveListings(true);
+  }
 
   let filtered = all;
 
-  // Filter by status (default: show open listings, unless specific status requested)
   if (options.status) {
     filtered = filtered.filter((item) => item.status === options.status);
   }
 
-  // Filter by fresh only (< 48 hrs)
   if (options.freshOnly) {
     filtered = filtered.filter((item) => item.isUrgentFresh && item.status === 'open');
   }
 
-  // Filter by graduation batch (e.g., 2026, 2027)
   if (options.batch) {
     const batchYear = parseInt(options.batch, 10);
-    if (!isNaN(batchYear)) {
+    if (!Number.isNaN(batchYear)) {
       filtered = filtered.filter((item) => item.eligibleBatches.includes(batchYear));
     }
   }
 
-  // Filter by category
   if (options.category && options.category !== 'all') {
     filtered = filtered.filter((item) => item.category === options.category);
   }
 
-  // Filter by search query (company or role or location)
   if (options.q && options.q.trim()) {
     const query = options.q.toLowerCase().trim();
-    filtered = filtered.filter((item) =>
-      item.company.toLowerCase().includes(query) ||
-      item.title.toLowerCase().includes(query) ||
-      item.locations.some((l) => l.toLowerCase().includes(query)) ||
-      item.categoryLabel.toLowerCase().includes(query)
+    filtered = filtered.filter(
+      (item) =>
+        item.company.toLowerCase().includes(query) ||
+        item.title.toLowerCase().includes(query) ||
+        item.locations.some((l) => l.toLowerCase().includes(query)) ||
+        item.categoryLabel.toLowerCase().includes(query)
     );
   }
 

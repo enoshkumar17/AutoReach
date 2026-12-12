@@ -3,7 +3,6 @@ export interface CategoryResult {
   label: string;
 }
 
-// Zero-tolerance negative keywords: immediately discard any experienced or non-tech business roles
 const NEGATIVE_KEYWORDS: string[] = [
   'senior',
   'sr.',
@@ -19,10 +18,8 @@ const NEGATIVE_KEYWORDS: string[] = [
   'architect',
   'head of',
   'chief',
-  'specialist',
   'distinguished',
   'consultant',
-  'expert',
   // Non-tech / Corporate / Backoffice / Business / Sales / HR
   'sales',
   'marketing',
@@ -40,17 +37,29 @@ const NEGATIVE_KEYWORDS: string[] = [
   'compliance',
   'investigations',
   'accounting',
-  'tax ',
   'audit',
   'procurement',
   'logistics',
   'facilities',
+  'real estate',
+  'market specialist',
+  'openhouse',
+  'open house',
+  'data center',
+  'commercial banking',
+  'equity research',
+  'wealth management',
+  'brokerage',
+  'av producer',
+  'video producer',
+  'copywriter',
+  'content writer',
+  'legal intern',
+  'finance intern',
 ];
 
-// Word-boundary based negative tokens (e.g. "ii", "iii", "hr", "bd")
 const NEGATIVE_WORD_REGEX = /\b(ii|iii|iv|v|2|3|4|hr|bd|bdr|sdr|tax)\b/i;
 
-// Positive student / placement keywords (MUST match at least one)
 const POSITIVE_STUDENT_KEYWORDS: string[] = [
   'intern',
   'internship',
@@ -70,23 +79,29 @@ const POSITIVE_STUDENT_KEYWORDS: string[] = [
   '3-month',
   '3 month',
   'working student',
-  // Trainee roles (must be technical / graduate)
+  'fellowship',
+  'fellow',
   'engineer trainee',
   'engineering trainee',
   'graduate trainee',
   'technical trainee',
   'software trainee',
   'development program',
-  // Entry-level / Fresher / Campus Placement
   'fresher',
+  'new grad',
+  'new graduate',
+  'university grad',
   'graduate engineer',
   'graduate software',
   'graduate developer',
   'entry level',
+  'entry-level',
   'early career',
   'associate software',
   'associate engineer',
   'associate developer',
+  'associate member of technical staff',
+  'amts',
   'associate qa',
   'associate data',
   'junior software',
@@ -105,34 +120,24 @@ const POSITIVE_STUDENT_KEYWORDS: string[] = [
 ];
 
 /**
- * Validates whether a job posting is genuinely for college students, interns, or campus freshers.
- * Rejects all senior, staff, lead, manager, and non-tech business/sales postings.
+ * Validates whether a job posting title targets college students, interns, or entry-level freshers.
  */
 export function isStudentRole(title: string): boolean {
   if (!title) return false;
   const t = title.toLowerCase();
 
-  // 1. Check zero-tolerance negative keywords
   for (const neg of NEGATIVE_KEYWORDS) {
     if (t.includes(neg)) {
       return false;
     }
   }
 
-  // 2. Check regex-based level markers or short non-tech acronyms
   if (NEGATIVE_WORD_REGEX.test(t)) {
-    // Exclude if it's "Engineer II", "Scientist 2", etc.
     const isLevelMatch = /\b(engineer|developer|scientist|analyst|sde)\s*(ii|iii|iv|v|2|3|4)\b/i.test(t);
-    if (isLevelMatch) {
-      return false;
-    }
-    // Check if it's "BD - Intern" or "HR Intern"
-    if (/\b(bd|hr|bdr|sdr)\b/i.test(t)) {
-      return false;
-    }
+    if (isLevelMatch) return false;
+    if (/\b(bd|hr|bdr|sdr)\b/i.test(t)) return false;
   }
 
-  // 3. Must match at least one positive student/fresher keyword
   for (const pos of POSITIVE_STUDENT_KEYWORDS) {
     if (t.includes(pos)) {
       return true;
@@ -142,113 +147,149 @@ export function isStudentRole(title: string): boolean {
   return false;
 }
 
+const FOREIGN_LOCATION_PATTERNS: RegExp[] = [
+  /\bunited states\b/i,
+  /\bu\.s\.a?\.?\b/i,
+  /\busa\b/i,
+  /\b(?:us|usa|u\.s\.)\s+remote\b/i,
+  /\bremote\s*(?:in|within|across|-|–|,|\()\s*(?:the\s+)?(?:us|usa|u\.s\.|united states|uk|united kingdom|canada|europe|eu|germany|australia|latam|emea|americas)\b/i,
+  /,\s*(?:us|u\.s\.|usa)\b/i,
+  /\b(?:texas|california|washington|massachusetts|new jersey|illinois|florida|virginia|georgia|north carolina|colorado|arizona|ohio|michigan|pennsylvania|maryland|oregon|utah|minnesota|wisconsin)\b/i,
+  /\bsan francisco\b/i,
+  /\bnew york\b/i,
+  /\bseattle\b/i,
+  /\baustin\b/i,
+  /\bboston\b/i,
+  /\bchicago\b/i,
+  /\blos angeles\b/i,
+  /\bmountain view\b/i,
+  /\bmenlo park\b/i,
+  /\blondon\b/i,
+  /\bunited kingdom\b/i,
+  /\buk\b/i,
+  /\bcanada\b/i,
+  /\btoronto\b/i,
+  /\bvancouver\b/i,
+  /\bmontreal\b/i,
+  /\bgermany\b/i,
+  /\bberlin\b/i,
+  /\bmunich\b/i,
+  /\baustralia\b/i,
+  /\bsydney\b/i,
+  /\bmelbourne\b/i,
+  /\bsingapore\b/i,
+  /\bcolombo\b/i,
+  /\bsri lanka\b/i,
+  /\bireland\b/i,
+  /\bdublin\b/i,
+  /\bisrael\b/i,
+  /\btel aviv\b/i,
+  /\btokyo\b/i,
+  /\bjapan\b/i,
+  /\bfrance\b/i,
+  /\bparis\b/i,
+  /\bnetherlands\b/i,
+  /\bamsterdam\b/i,
+  /\bspain\b/i,
+  /\bmadrid\b/i,
+  /\bsweden\b/i,
+  /\bpoland\b/i,
+  /\bbrazil\b/i,
+  /\bmexico\b/i,
+  /\blatam\b/i,
+  /\bemea\b/i,
+  /\bamericas\b/i,
+];
+
+const INDIA_LOCATION_PATTERNS: RegExp[] = [
+  /\bindia\b/i,
+  /^ind-/i,
+  /\bbangalore\b/i,
+  /\bbengaluru\b/i,
+  /\bhyderabad\b/i,
+  /\bpune\b/i,
+  /\bmumbai\b/i,
+  /\bdelhi\b/i,
+  /\bgurgaon\b/i,
+  /\bgurugram\b/i,
+  /\bnoida\b/i,
+  /\bchennai\b/i,
+  /\bkolkata\b/i,
+  /\bahmedabad\b/i,
+  /\bkochi\b/i,
+  /\bchandigarh\b/i,
+  /\bkarnataka\b/i,
+  /\btelangana\b/i,
+  /\bmaharashtra\b/i,
+  /\btamil nadu\b/i,
+  /\bncr\b/i,
+];
+
 /**
- * Validates that the location is India, India-remote, or global remote without foreign restrictions.
+ * Validates that the location is India, India-remote, or global remote without foreign-only locks.
  */
 export function isIndiaOrRemoteLocation(locations: string[]): boolean {
-  if (!locations || locations.length === 0) return true;
-  const locStr = locations.join(' ').toLowerCase();
+  if (!locations || locations.length === 0) return false;
+  const locStr = locations.join(' ');
 
-  const foreignExplicit = [
-    'united states',
-    'usa',
-    'us remote',
-    'remote - usa',
-    'remote, us',
-    'remote (us)',
-    'san francisco',
-    'new york',
-    'seattle',
-    'austin',
-    'london',
-    'uk',
-    'united kingdom',
-    'canada',
-    'toronto',
-    'germany',
-    'berlin',
-    'australia',
-    'sydney',
-    'singapore',
-    'colombo',
-    'sri lanka',
-    'ireland',
-    'dublin',
-    'israel',
-    'tel aviv',
-    'tokyo',
-    'japan',
-    'france',
-    'paris',
-    'netherlands',
-    'amsterdam',
-    'spain',
-    'madrid',
-    'sweden',
-    'poland',
-    'brazil',
-    'mexico',
-    'latam',
-    'emea',
-    'apac',
-  ];
+  const hasIndia = INDIA_LOCATION_PATTERNS.some((rx) => rx.test(locStr));
+  if (hasIndia) return true;
 
-  const hasForeign = foreignExplicit.some((f) => locStr.includes(f));
+  const hasForeign = FOREIGN_LOCATION_PATTERNS.some((rx) => rx.test(locStr));
+  if (hasForeign) return false;
 
-  const indiaKeywords = [
-    'india',
-    'ind',
-    'ind-',
-    'bangalore',
-    'bengaluru',
-    'hyderabad',
-    'pune',
-    'mumbai',
-    'delhi',
-    'gurgaon',
-    'gurugram',
-    'noida',
-    'chennai',
-    'kolkata',
-    'ahmedabad',
-    'kochi',
-    'chandigarh',
-    'karnataka',
-    'telangana',
-    'maharashtra',
-  ];
-
-  const hasIndia = indiaKeywords.some((k) => locStr.includes(k));
-
-  if (hasForeign && !hasIndia) {
-    return false;
-  }
-
-  if (hasIndia) {
+  if (/\b(remote|global|worldwide|anywhere|distributed)\b/i.test(locStr)) {
     return true;
-  }
-
-  if (locStr.includes('remote') || locStr.includes('global')) {
-    return !hasForeign;
   }
 
   return false;
 }
 
 /**
- * Accurately categorizes tech roles to ensure Software Engineering contains ONLY real software roles
+ * Guards against job descriptions requiring multi-year experience or US/EU work authorization locks.
+ */
+export function isJdIneligibleForIndianStudents(descriptionText: string, locations: string[]): boolean {
+  if (!descriptionText) return false;
+  const text = descriptionText.toLowerCase();
+  const hasIndia = INDIA_LOCATION_PATTERNS.some((rx) => rx.test(locations.join(' ')));
+
+  // Reject explicit US/EU-only work authorization or citizenship locks when role is not explicitly in India
+  if (!hasIndia) {
+    if (
+      /\b(us citizen|u\.s\. citizen|united states citizenship|security clearance|active clearance|authorized to work in the united states without|work authorization in the u\.s\.|must reside in the (us|united states|canada|uk))\b/i.test(
+        text
+      )
+    ) {
+      return true;
+    }
+  }
+
+  // Reject roles requiring 3+ or 2+ years unless explicitly 0-2 / intern
+  const expMatch = text.match(/(?:minimum of|at least|requires?)\s+(\d+)\+?\s*(?:to\s*\d+\s*)?years?\s+(?:of\s+)?(?:experience|industry)/i);
+  if (expMatch) {
+    const minYears = parseInt(expMatch[1], 10);
+    if (!Number.isNaN(minYears) && minYears >= 2 && !/\b0\s*[-–to]+\s*[12]\s*years?\b/i.test(text)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Categorizes tech roles accurately into Engineering / AI / Quant / Hardware / Product buckets.
  */
 export function categorizeRole(title: string, rawCategory?: string): CategoryResult {
   const t = title.toLowerCase();
   const c = (rawCategory || '').toLowerCase();
 
-  // Data / AI / ML
   if (
     t.includes('data') ||
     t.includes('machine learning') ||
     t.includes('ml ') ||
     t.includes('ai ') ||
     t.includes('ai/') ||
+    t.includes('llm') ||
     t.includes('nlp') ||
     t.includes('computer vision') ||
     t.includes('deep learning') ||
@@ -260,12 +301,10 @@ export function categorizeRole(title: string, rawCategory?: string): CategoryRes
     return { category: 'data_ml', label: 'Data & AI / ML' };
   }
 
-  // Quant
   if (t.includes('quant') || t.includes('trading') || t.includes('algorithmic') || c.includes('quant')) {
     return { category: 'quant', label: 'Quant & High-Frequency' };
   }
 
-  // Hardware / Silicon
   if (
     t.includes('hardware') ||
     t.includes('silicon') ||
@@ -280,7 +319,6 @@ export function categorizeRole(title: string, rawCategory?: string): CategoryRes
     return { category: 'hardware', label: 'Hardware & Systems' };
   }
 
-  // Product & UI/UX Design
   if (
     t.includes('product manage') ||
     t.includes('product intern') ||
@@ -294,11 +332,11 @@ export function categorizeRole(title: string, rawCategory?: string): CategoryRes
     return { category: 'product', label: 'Product & Design' };
   }
 
-  // Software Engineering (Strict matches - NOT bare 'dev')
   if (
     t.includes('software') ||
     t.includes('swe') ||
     t.includes('sde') ||
+    t.includes('amts') ||
     t.includes('backend') ||
     t.includes('frontend') ||
     t.includes('fullstack') ||
@@ -318,8 +356,11 @@ export function categorizeRole(title: string, rawCategory?: string): CategoryRes
     t.includes('test') ||
     t.includes('site reliability') ||
     t.includes('sre') ||
+    t.includes('platform engineer') ||
+    t.includes('developer') ||
     c.includes('swe') ||
-    c.includes('software')
+    c.includes('software') ||
+    c.includes('engineering')
   ) {
     return { category: 'swe', label: 'Software Engineering' };
   }

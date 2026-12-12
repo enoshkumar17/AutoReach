@@ -62,110 +62,49 @@ function getFreshnessLabel(item: LiveListingItem): { text: string; isUrgent: boo
   };
 }
 
-// Generates verified student-friendly details for the right panel
+function formatSourceLabel(item: LiveListingItem): string {
+  const providerMap: Record<string, string> = {
+    greenhouse: 'Greenhouse ATS',
+    ashby: 'Ashby ATS',
+    lever: 'Lever ATS',
+    workday: 'Workday ATS',
+    workable: 'Workable ATS',
+    recruitee: 'Recruitee ATS',
+    pinpoint: 'Pinpoint ATS',
+    gem: 'Gem ATS',
+    teamtailor: 'Teamtailor ATS',
+    rippling: 'Rippling ATS',
+    remoteok: 'RemoteOK',
+    weworkremotely: 'We Work Remotely',
+    simplify: 'Simplify Feed',
+    tracker: 'India Tracker',
+  };
+  if (item.provider && providerMap[item.provider]) {
+    return providerMap[item.provider];
+  }
+  return item.source === 'direct_ats' ? 'Direct ATS' : 'Official Portal';
+}
+
+// Prefers real extracted job-description summary & requirements over generic fallbacks
 function getRoleDescriptionAndReqs(item: LiveListingItem): {
   about: string;
   requirements: string[];
   contact: string;
 } {
-  const comp = item.company.toLowerCase();
+  const realAbout = item.descriptionSummary?.trim();
+  const realReqs = Array.isArray(item.requirements) && item.requirements.length > 0 ? item.requirements : null;
 
-  if (comp.includes('google')) {
-    return {
-      about: 'Work on core search infrastructure, cloud distributed storage, Gemini models or Android platform engineering, alongside production engineers who mentor you.',
-      requirements: [
-        `B.Tech or M.Tech in Computer Science or related STEM field, graduating in ${item.eligibleBatches.join(' or ')}.`,
-        'Skill in C++, Java, Python or Go, and in solving algorithmic and data structure problems.',
-      ],
-      contact: 'University Programs & Campus Recruiting, Google India',
-    };
-  }
+  const fallbackReqs = [
+    `${item.degreeRequired || "B.Tech / B.E. / M.Tech or equivalent"} — eligible batches: ${item.eligibleBatches.join(', ')}.`,
+    item.batchEvidence ? `Eligibility basis: ${item.batchEvidence}.` : 'See full technical qualifications on the official careers portal.',
+  ];
 
-  if (comp.includes('deutsche')) {
-    return {
-      about: 'Join Deutsche Bank Technology Centre (DBOI) developing ultra-reliable low-latency banking platforms, cloud risk computing, and algorithmic transaction execution.',
-      requirements: [
-        `Enrolled in B.Tech / B.E. graduating in ${item.eligibleBatches.join(' or ')}.`,
-        'Hands-on expertise in Core Java / Python, SQL, REST APIs, and distributed systems architecture.',
-      ],
-      contact: 'Campus Talent Acquisition, Deutsche Bank Pune & Bengaluru',
-    };
-  }
-
-  if (comp.includes('microsoft')) {
-    return {
-      about: 'Build next-generation hyperscale cloud infrastructure on Azure, Office 365 services, Developer Tools, or AI platform capabilities in Microsoft IDC.',
-      requirements: [
-        `Pursuing degree in Computer Science or related engineering discipline graduating in ${item.eligibleBatches.join(' or ')}.`,
-        'Demonstrated competence in algorithms, object-oriented design (C++, C#, Java), and modern cloud architectures.',
-      ],
-      contact: 'University Recruiting Team, Microsoft IDC Hyderabad & Bengaluru',
-    };
-  }
-
-  if (comp.includes('american express') || comp.includes('amex')) {
-    return {
-      about: 'Architect high-throughput real-time payment processing, fraud detection machine learning engines, and global risk management platforms.',
-      requirements: [
-        `Graduating in ${item.eligibleBatches.join(' or ')} in Computer Science / IT / Mathematics & Computing.`,
-        'Strong problem solving, data structures, and proficiency in Java, Python, or C++.',
-      ],
-      contact: 'Campus Hiring Team, American Express India (Gurugram / Bengaluru)',
-    };
-  }
-
-  if (comp.includes('atlassian')) {
-    return {
-      about: 'Design collaborative developer tools and cloud infrastructure empowering millions of developers across Jira Cloud, Confluence, and Bitbucket.',
-      requirements: [
-        `Graduating in ${item.eligibleBatches.join(' or ')}.`,
-        'Solid programming skills in Java, Kotlin, React, or Python with an eye for distributed system resilience.',
-      ],
-      contact: 'Early Career Talent Acquisition, Atlassian India',
-    };
-  }
-
-  if (comp.includes('rippling')) {
-    return {
-      about: 'Build unified compound software platforms managing global workforce directory, payroll, employee devices, and corporate identity in single-tenant scalable clusters.',
-      requirements: [
-        `Batch ${item.eligibleBatches.join(' or ')} graduating engineers.`,
-        'Deep mastery of backend Python / Django or frontend React, plus fast-paced product iteration skills.',
-      ],
-      contact: 'University Engineering Recruiting, Rippling Bengaluru',
-    };
-  }
-
-  if (comp.includes('uber')) {
-    return {
-      about: 'Power mobility and delivery services operating at millions of requests per second across Maps, Payments, Marketplace Pricing, and Safety tech.',
-      requirements: [
-        `Pre-final or final year engineering student graduating in ${item.eligibleBatches.join(' or ')}.`,
-        'Strong grasp of high-throughput distributed architectures, concurrency, and Go / Java.',
-      ],
-      contact: 'University Programs & Early Careers, Uber India',
-    };
-  }
-
-  if (comp.includes('tower research')) {
-    return {
-      about: 'Engineer nanosecond low-latency electronic trading platforms, market data parsers, and automated risk engines on Linux bare-metal systems.',
-      requirements: [
-        `Graduating in ${item.eligibleBatches.join(' or ')} from Computer Science, Electrical, or Mathematics.`,
-        'Advanced modern C++ (C++17/20), low-level memory management, lock-free queues, and cache profiling.',
-      ],
-      contact: 'Quantitative & Core Tech Campus Recruitment, Tower Research Capital',
-    };
-  }
-
-  const categoryName = item.categoryLabel || 'Software Engineering';
   return {
-    about: `Join the engineering group at ${item.company} to design, develop, and deploy scalable ${categoryName.toLowerCase()} solutions driving production user impact.`,
-    requirements: [
-      `B.Tech / B.E. / M.Tech students graduating in ${item.eligibleBatches.join(' or ')}.`,
-      'Demonstrated skill in coding, algorithms, and system design with passion for engineering excellence.',
-    ],
-    contact: `University Relations & Early Career Recruitment, ${item.company}`,
+    about:
+      realAbout ||
+      `${item.company} is hiring for ${item.title} (${item.roleType}). Click "Apply on ${item.company}'s site" to read the full official requisition and submit directly.`,
+    requirements: realReqs || fallbackReqs,
+    contact: `Early Careers & Engineering Recruiting, ${item.company}`,
   };
 }
 
@@ -845,9 +784,14 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
 
               <div className="border border-[#E4E4E7] rounded-[8px] p-3">
                 <small className="block text-[#71717A] text-[12px] mb-0.5">Who can apply</small>
-                <b className="font-semibold text-[13.5px] text-[#18181B]">
+                <b className="font-semibold text-[13.5px] text-[#18181B] block">
                   {selectedJob.eligibleBatches.map((b) => `${b}`).join(', ')} batches
                 </b>
+                {selectedJob.batchEvidence && (
+                  <span className="block text-[11px] text-[#71717A] mt-0.5 leading-snug">
+                    {selectedJob.batchEvidence}
+                  </span>
+                )}
               </div>
 
               <div className="border border-[#E4E4E7] rounded-[8px] p-3">
@@ -860,7 +804,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
               <div className="border border-[#E4E4E7] rounded-[8px] p-3">
                 <small className="block text-[#71717A] text-[12px] mb-0.5">Source</small>
                 <b className="font-semibold text-[13.5px] text-[#18181B]">
-                  {selectedJob.source === 'direct_ats' ? 'Workday / Greenhouse' : 'Official Portal'}
+                  {formatSourceLabel(selectedJob)}
                 </b>
               </div>
             </div>

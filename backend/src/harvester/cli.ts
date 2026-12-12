@@ -4,10 +4,10 @@ async function main() {
   console.log('====================================================');
   console.log('       AUTOREACH DIRECT ATS JOB HARVESTER (CLI)     ');
   console.log('====================================================');
-  console.log('Fetching live jobs directly from Greenhouse, Ashby & Lever...\n');
+  console.log('Fetching live jobs directly from Greenhouse, Ashby, Lever, startups & Workday...\n');
 
   const startTime = Date.now();
-  const jobs = await harvestAllAtsJobs({ verifyLinks: true });
+  const jobs = await harvestAllAtsJobs();
   const durationSec = ((Date.now() - startTime) / 1000).toFixed(2);
 
   console.log('\n----------------------------------------------------');
