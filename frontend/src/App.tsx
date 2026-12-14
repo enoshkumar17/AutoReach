@@ -11,6 +11,7 @@ import { CompanyHiringCycles } from './components/CompanyHiringCycles';
 import { HackathonsDirectory } from './components/HackathonsDirectory';
 import { StudentPrograms } from './components/StudentPrograms';
 import { WhatsAppUpdates } from './components/WhatsAppUpdates';
+import { ReviewsPage } from './components/ReviewsPage';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { AuthModal } from './components/AuthModal';
 import { AutoReachLogo } from './components/AutoReachLogo';
@@ -553,6 +554,7 @@ export default function App() {
     programs: 'Student Programs',
     whatsapp: 'WhatsApp Updates',
     about: 'About AutoReach',
+    reviews: 'Student Reviews',
     profile: 'Candidate Profile & Resume',
     settings: 'Settings & Gmail Setup',
   };
@@ -808,6 +810,17 @@ export default function App() {
               } else {
                 setIsNotificationOpen(true);
               }
+            }}
+          />
+        )}
+
+        {/* 7. Separate Student Reviews & Ratings Page */}
+        {activeTab === 'reviews' && (
+          <ReviewsPage
+            user={user}
+            onOpenAuth={() => {
+              setAuthModalMode('login');
+              setIsAuthModalOpen(true);
             }}
           />
         )}

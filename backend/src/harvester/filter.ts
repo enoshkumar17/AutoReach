@@ -54,69 +54,44 @@ const NEGATIVE_KEYWORDS: string[] = [
   'video producer',
   'copywriter',
   'content writer',
+  'retail ops',
+  'insurance client',
+  'clinical intern',
+  'experience 2-',
+  'experience 3-',
+  'experience 4-',
+  'experience 5-',
   'legal intern',
   'finance intern',
 ];
 
 const NEGATIVE_WORD_REGEX = /\b(ii|iii|iv|v|2|3|4|hr|bd|bdr|sdr|tax)\b/i;
 
-const POSITIVE_STUDENT_KEYWORDS: string[] = [
-  'intern',
-  'internship',
-  'co-op',
-  'coop',
-  'apprentice',
-  'apprenticeship',
-  'student',
-  'university',
-  'campus',
-  'summer',
-  'winter',
-  'fall',
-  'spring',
-  '6-month',
-  '6 month',
-  '3-month',
-  '3 month',
-  'working student',
-  'fellowship',
-  'fellow',
-  'engineer trainee',
-  'engineering trainee',
-  'graduate trainee',
-  'technical trainee',
-  'software trainee',
-  'development program',
-  'fresher',
-  'new grad',
-  'new graduate',
-  'university grad',
-  'graduate engineer',
-  'graduate software',
-  'graduate developer',
-  'entry level',
-  'entry-level',
-  'early career',
-  'associate software',
-  'associate engineer',
-  'associate developer',
-  'associate member of technical staff',
-  'amts',
-  'associate qa',
-  'associate data',
-  'junior software',
-  'junior engineer',
-  'junior developer',
-  'sde 1',
-  'sde-1',
-  'sde i',
-  'software engineer 1',
-  'software engineer i',
-  'software development engineer 1',
-  'software development engineer i',
-  'member of technical staff 1',
-  'mts 1',
-  'mts i',
+const POSITIVE_STUDENT_PATTERNS: RegExp[] = [
+  /\bintern(?:s|ship|ships|ing)?\b/i,
+  /\bco-?op\b/i,
+  /\bapprentice(?:ship)?\b/i,
+  /\bstudent\b/i,
+  /\buniversity\b/i,
+  /\bcampus\b/i,
+  /\bsummer\b/i,
+  /\bwinter\b/i,
+  /\bfall\b/i,
+  /\bspring\b/i,
+  /\b[36][-\s]?months?\b/i,
+  /\bworking student\b/i,
+  /\bfellow(?:ship)?\b/i,
+  /\b(?:engineer|engineering|graduate|technical|software)\s+trainee\b/i,
+  /\bdevelopment program\b/i,
+  /\bfreshers?\b/i,
+  /\b(?:new|university)\s+grad(?:uate)?s?\b/i,
+  /\bgraduate\s+(?:engineer|software|developer)\b/i,
+  /\bentry[-\s]?level\b/i,
+  /\bearly career\b/i,
+  /\bassociate\s+(?:software|engineer|developer|qa|data|member of technical staff)\b/i,
+  /\bamts\b/i,
+  /\bjunior\s+(?:software|engineer|developer)\b/i,
+  /\b(?:sde|software engineer|software development engineer|member of technical staff|mts)[-\s]*(?:1|i)\b/i,
 ];
 
 /**
@@ -124,12 +99,16 @@ const POSITIVE_STUDENT_KEYWORDS: string[] = [
  */
 export function isStudentRole(title: string): boolean {
   if (!title) return false;
-  const t = title.toLowerCase();
+  const t = title.toLowerCase().replace(/\s+/g, ' ').trim();
 
   for (const neg of NEGATIVE_KEYWORDS) {
     if (t.includes(neg)) {
       return false;
     }
+  }
+
+  if (/\b(?:2|3|4|5)\+?\s*[-–to]*\s*(?:\d+\+?\s*)?yrs?\b/i.test(t) || /\b(?:2|3|4|5)\+\s*years?\b/i.test(t)) {
+    return false;
   }
 
   if (NEGATIVE_WORD_REGEX.test(t)) {
@@ -138,13 +117,7 @@ export function isStudentRole(title: string): boolean {
     if (/\b(bd|hr|bdr|sdr)\b/i.test(t)) return false;
   }
 
-  for (const pos of POSITIVE_STUDENT_KEYWORDS) {
-    if (t.includes(pos)) {
-      return true;
-    }
-  }
-
-  return false;
+  return POSITIVE_STUDENT_PATTERNS.some((rx) => rx.test(t));
 }
 
 const FOREIGN_LOCATION_PATTERNS: RegExp[] = [

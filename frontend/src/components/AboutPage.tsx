@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { TabType } from './Navbar';
+import type { CommunityMetrics } from '../types';
+import { apiGetCommunityMetrics } from '../api';
 import {
   Mail,
   ShieldCheck,
@@ -10,6 +12,9 @@ import {
   ArrowRight,
   Lock,
   Sparkles,
+  Users,
+  MousePointerClick,
+  Star,
 } from 'lucide-react';
 
 interface AboutPageProps {
@@ -72,12 +77,36 @@ const FEATURE_PAGES: Array<{
     details:
       'Covers paid summer tracks (STEP, STAR, WoW), open-source cohorts (GSoC, LFX, Outreachy), scholarships, and campus leadership roles with eligibility steps.',
   },
+  {
+    title: 'WhatsApp updates',
+    tab: 'whatsapp',
+    aim: 'Unify curated Indian tech WhatsApp channels and community hiring drops in one place.',
+    target: 'Students following creator job channels without missing links in chat scroll.',
+    details:
+      'Auto-syncs public companion feeds with batch/role extraction, tracks official WhatsApp channels, and parses forwarded updates cleanly.',
+  },
+  {
+    title: 'Reviews',
+    tab: 'reviews',
+    aim: 'Let students rate AutoReach and leave honest reviews or feature feedback.',
+    target: 'Anyone evaluating AutoReach or sharing how it helped their job search.',
+    details:
+      'A dedicated feedback space showing verified student star ratings and comments persisted safely in the database.',
+  },
 ];
 
 export const AboutPage: React.FC<AboutPageProps> = ({
   onNavigate,
   onOpenNotifications,
 }) => {
+  const [metrics, setMetrics] = useState<CommunityMetrics | null>(null);
+
+  useEffect(() => {
+    apiGetCommunityMetrics()
+      .then((m) => setMetrics(m))
+      .catch(() => {});
+  }, []);
+
   return (
     <div className="w-full space-y-6 pb-16 font-sans text-[#18181B] bg-white">
       {/* Page Header — aligned identically to Hiring cycles / Hackathons / Programs */}
@@ -89,6 +118,58 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           AutoReach is an off-campus job and internship workspace built for college students. Instead of chasing scattered spreadsheets, expired portal links, and copy-paste cold emails, it puts verified open roles, historical hiring timelines, direct outreach, and email alerts in one calm place.
         </p>
       </header>
+
+      {/* Live Platform Usage & Student Reach */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
+          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
+            <span>Students signed up</span>
+            <Users className="w-3.5 h-3.5 text-zinc-400" />
+          </div>
+          <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
+            {metrics ? metrics.uniqueUsers : '—'}
+          </div>
+          <p className="text-[11.5px] text-zinc-500 mt-0.5">Unique email accounts</p>
+        </div>
+
+        <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
+          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
+            <span>Apply links clicked</span>
+            <MousePointerClick className="w-3.5 h-3.5 text-zinc-400" />
+          </div>
+          <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
+            {metrics ? metrics.applyClicks : '—'}
+          </div>
+          <p className="text-[11.5px] text-zinc-500 mt-0.5">Portal visits tracked</p>
+        </div>
+
+        <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
+          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
+            <span>Marked as applied</span>
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+          </div>
+          <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
+            {metrics ? metrics.markedAppliedCount : '—'}
+          </div>
+          <p className="text-[11.5px] text-zinc-500 mt-0.5">Tracked submissions</p>
+        </div>
+
+        <div
+          onClick={() => onNavigate('reviews')}
+          className="bg-white border border-zinc-200 hover:border-zinc-300 rounded-[14px] p-4 cursor-pointer transition-colors"
+        >
+          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
+            <span>Student rating</span>
+            <Star className="w-3.5 h-3.5 fill-[#F5B400] text-[#F5B400]" />
+          </div>
+          <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
+            {metrics && metrics.totalReviews > 0 ? `${metrics.averageRating.toFixed(1)}★` : 'Rate us'}
+          </div>
+          <p className="text-[11.5px] text-zinc-600 mt-0.5 font-medium">
+            {metrics ? `${metrics.totalReviews} reviews · Open Reviews →` : 'Open Reviews →'}
+          </p>
+        </div>
+      </section>
 
       {/* Aim + Who It Is For */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -296,6 +377,45 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               Browse Openings, Hiring cycles, Hackathons, and Programs openly without signing up, and export your entire outreach log as CSV or JSON anytime.
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Suggestions, Errors & Reviews Contact Card */}
+      <section className="bg-white border border-zinc-200 rounded-[14px] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Mail className="w-4 h-4 text-zinc-700" />
+            <h2 className="text-[16px] font-bold tracking-tight text-zinc-950">
+              Suggestions, bugs, or feedback?
+            </h2>
+          </div>
+          <p className="text-[13.5px] text-zinc-700">
+            Found an inaccurate listing batch, UI bug, or feature suggestion? Reach me directly at{' '}
+            <a
+              href="mailto:kumarpotli1983@gmail.com"
+              className="font-semibold text-zinc-950 underline underline-offset-2 hover:text-[#B45309]"
+            >
+              kumarpotli1983@gmail.com
+            </a>
+            , or leave a public star rating and comment on the Reviews page.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5 shrink-0">
+          <a
+            href="mailto:kumarpotli1983@gmail.com?subject=AutoReach%20Feedback%20%2F%20Bug%20Report"
+            className="h-9 px-3.5 rounded-lg border border-zinc-300 bg-white hover:bg-zinc-50 text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Email feedback</span>
+          </a>
+          <button
+            onClick={() => onNavigate('reviews')}
+            className="h-9 px-3.5 rounded-lg bg-[#141210] hover:bg-zinc-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Star className="w-3.5 h-3.5 fill-[#F5B400] text-[#F5B400]" />
+            <span>Write a review</span>
+          </button>
         </div>
       </section>
     </div>

@@ -19,6 +19,7 @@ import notificationsRoutes from './routes/notifications.routes.js';
 import userStateRoutes from './routes/userState.routes.js';
 import cronRoutes from './routes/cron.routes.js';
 import whatsappRoutes from './routes/whatsapp.routes.js';
+import communityRoutes from './routes/community.routes.js';
 import { checkAllUsersInboxesForReplies } from './services/replyDetector.js';
 import { syncLiveListings } from './services/liveTracker.js';
 import { syncWhatsAppChannels } from './services/whatsappChannels.js';
@@ -80,6 +81,7 @@ app.use('/api/notifications', notificationsRoutes);
 app.use('/api/user-state', userStateRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/community', communityRoutes);
 
 // Production: Serve static frontend build if present
 const possibleFrontendPaths = [

@@ -235,3 +235,22 @@ model WhatsAppUpdate {
   @@index([channelId, postedAt])
   @@index([isJobDrop, postedAt])
 }
+
+model SiteMetric {
+  key       String   @id
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+model Review {
+  id          Int      @id @default(autoincrement())
+  userId      String?
+  authorName  String
+  authorBatch String?
+  rating      Int
+  title       String?
+  comment     String
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+}

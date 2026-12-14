@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import type { LiveListingItem, QuotaInfo } from '../types';
+import { apiTrackApplyClick } from '../api';
 import {
   ExternalLink,
   Send,
@@ -756,6 +757,7 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             <div className="flex items-center gap-2.5 mb-5">
               <button
                 onClick={() => {
+                  apiTrackApplyClick();
                   window.open(selectedJob.url, '_blank', 'noopener,noreferrer');
                 }}
                 className="flex-1 h-[46px] rounded-[7px] bg-[#F5B400] hover:bg-[#E5A700] text-[#18181B] font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5"
@@ -783,7 +785,14 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
               </div>
 
               <div className="border border-[#E4E4E7] rounded-[8px] p-3">
-                <small className="block text-[#71717A] text-[12px] mb-0.5">Who can apply</small>
+                <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                  <small className="block text-[#71717A] text-[12px]">Who can apply</small>
+                  {(selectedJob.batchConfidence === 'ai_verified' || selectedJob.batchConfidence === 'jd_explicit') && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                      JD verified
+                    </span>
+                  )}
+                </div>
                 <b className="font-semibold text-[13.5px] text-[#18181B] block">
                   {selectedJob.eligibleBatches.map((b) => `${b}`).join(', ')} batches
                 </b>

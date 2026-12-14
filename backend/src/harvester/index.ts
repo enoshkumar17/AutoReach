@@ -13,7 +13,7 @@ import {
 } from './providers/startupAts.js';
 import { fetchRipplingJobs } from './providers/rippling.js';
 import { fetchWorkdayJobs, isWorkdayInCooldown } from './providers/workday.js';
-import { computeContentHash, canonicalizeJobUrl, extractBoardFromUrl } from './utils.js';
+import { computeContentHash, canonicalizeJobUrl, extractBoardFromUrl, stripHtmlToText } from './utils.js';
 import { enrichAmbiguousJobsWithGemini } from './batchExtractor.js';
 
 export * from './types.js';
@@ -144,6 +144,7 @@ export async function persistHarvestedJobs(
       companySlug: true,
       contentHash: true,
       batchConfidence: true,
+      descriptionText: true,
       status: true,
       missCount: true,
       source: true,
@@ -159,19 +160,28 @@ export async function persistHarvestedJobs(
     const extKey = job.id;
     seenKeysThisRun.add(extKey);
 
-    const descText = job.descriptionText || '';
+    const descText = stripHtmlToText(job.descriptionText || '');
     const newHash = computeContentHash(job.title, job.locations, descText);
     const prev = existingByKey.get(extKey);
 
+    // Never resurrect postings explicitly closed by JD/AI eligibility verification
+    if (prev && prev.status === 'closed' && prev.batchConfidence === 'ai_verified') {
+      continue;
+    }
+
+    // Never let an empty stub overwrite an already-fetched real JD & its classification
+    const preserveEnrichedJd =
+      Boolean(prev && prev.descriptionText && prev.descriptionText.length >= 100 && descText.length < 80);
+
     // Preserve prior AI-verified eligibility when posting content hasn't changed
     const keepAiVerified =
-      prev && prev.contentHash === newHash && prev.batchConfidence === 'ai_verified';
+      Boolean(prev && prev.batchConfidence === 'ai_verified' && (prev.contentHash === newHash || preserveEnrichedJd));
 
     const postedAt = job.datePosted && !Number.isNaN(Date.parse(job.datePosted))
       ? new Date(job.datePosted)
       : new Date();
 
-    const baseData = {
+    const updateData: Record<string, any> = {
       canonicalUrl: job.canonicalUrl || canonicalizeJobUrl(job.url),
       company: job.company,
       companySlug: job.companySlug,
@@ -181,21 +191,6 @@ export async function persistHarvestedJobs(
       categoryLabel: job.categoryLabel,
       roleType: job.roleType,
       locationsJson: JSON.stringify(job.locations),
-      ...(descText ? { descriptionText: descText.slice(0, 12000) } : {}),
-      ...(job.requirements ? { requirementsJson: JSON.stringify(job.requirements) } : {}),
-      contentHash: newHash,
-      ...(!keepAiVerified
-        ? {
-            eligibleBatchesJson: JSON.stringify(job.eligibleBatches),
-            batchConfidence: job.batchConfidence || 'term_inferred',
-            batchEvidence: job.batchEvidence || null,
-            degreeRequired: job.degreeRequired,
-            durationMonths: job.durationMonths,
-            minYoe: job.minYoe ?? null,
-            maxYoe: job.maxYoe ?? null,
-          }
-        : {}),
-      stipend: job.stipend,
       source: job.source,
       provider: job.provider || job.source,
       status: job.status,
@@ -204,16 +199,56 @@ export async function persistHarvestedJobs(
       lastSeenAt: new Date(),
     };
 
+    if (!preserveEnrichedJd && descText) {
+      updateData.descriptionText = descText.slice(0, 12000);
+      updateData.contentHash = newHash;
+      if (job.requirements) updateData.requirementsJson = JSON.stringify(job.requirements);
+    }
+
+    if (!keepAiVerified && !preserveEnrichedJd) {
+      updateData.eligibleBatchesJson = JSON.stringify(job.eligibleBatches);
+      updateData.batchConfidence = job.batchConfidence || 'term_inferred';
+      updateData.batchEvidence = job.batchEvidence || null;
+      updateData.degreeRequired = job.degreeRequired;
+      updateData.durationMonths = job.durationMonths;
+      updateData.minYoe = job.minYoe ?? null;
+      updateData.maxYoe = job.maxYoe ?? null;
+      updateData.stipend = job.stipend;
+    }
+
     try {
       await prisma.harvestedJob.upsert({
         where: { externalKey: extKey },
-        update: baseData,
+        update: updateData,
         create: {
           externalKey: extKey,
-          ...baseData,
-          postedAt,
+          canonicalUrl: job.canonicalUrl || canonicalizeJobUrl(job.url),
+          company: job.company,
+          companySlug: job.companySlug,
+          ecosystem: job.ecosystem || 'tech',
+          title: job.title,
+          category: job.category,
+          categoryLabel: job.categoryLabel,
+          roleType: job.roleType,
+          locationsJson: JSON.stringify(job.locations),
+          descriptionText: descText ? descText.slice(0, 12000) : null,
+          requirementsJson: job.requirements ? JSON.stringify(job.requirements) : null,
+          contentHash: newHash,
           eligibleBatchesJson: JSON.stringify(job.eligibleBatches),
+          batchConfidence: job.batchConfidence || 'term_inferred',
+          batchEvidence: job.batchEvidence || null,
           degreeRequired: job.degreeRequired,
+          durationMonths: job.durationMonths,
+          stipend: job.stipend,
+          minYoe: job.minYoe ?? null,
+          maxYoe: job.maxYoe ?? null,
+          source: job.source,
+          provider: job.provider || job.source,
+          status: job.status,
+          missCount: job.status === 'closed' ? 2 : 0,
+          closedAt: job.status === 'closed' ? new Date() : null,
+          postedAt,
+          lastSeenAt: new Date(),
         },
       });
       upserted++;

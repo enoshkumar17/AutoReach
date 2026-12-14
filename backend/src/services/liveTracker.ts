@@ -11,8 +11,9 @@ import {
   isJdIneligibleForIndianStudents,
   categorizeRole,
 } from '../harvester/filter.js';
-import { BOT_USER_AGENT, canonicalizeJobUrl } from '../harvester/utils.js';
-import { analyzeJobEligibility } from '../harvester/batchExtractor.js';
+import { BOT_USER_AGENT, canonicalizeJobUrl, stripHtmlToText } from '../harvester/utils.js';
+import { analyzeJobEligibility, enrichAmbiguousJobsWithGemini } from '../harvester/batchExtractor.js';
+import { enrichMissingDescriptionsFromUrls } from '../harvester/jdEnricher.js';
 import { determineRoleType } from '../harvester/providers/shared.js';
 import {
   fetchRemoteOkStudentJobs,
@@ -372,8 +373,8 @@ export async function readPersistedListingsFromDb(): Promise<LiveListingItem[]> 
       closedAgoLabel = closedDays === 0 ? 'Closed today' : closedDays === 1 ? 'Closed yesterday' : `Closed ${closedDays}d ago`;
     }
 
-    // Build clean description summary from actual stored JD text
-    const descClean = (row.descriptionText || '').trim();
+    // Build clean description summary from actual stored JD text (guaranteed HTML-free)
+    const descClean = stripHtmlToText(row.descriptionText || '');
     const summaryLines = descClean
       ? descClean
           .split('\n')
@@ -382,6 +383,9 @@ export async function readPersistedListingsFromDb(): Promise<LiveListingItem[]> 
           .slice(0, 2)
       : [];
     const descriptionSummary = summaryLines.join(' ').slice(0, 380) || undefined;
+    const cleanRequirements = requirements
+      .map((r) => stripHtmlToText(String(r)))
+      .filter((r) => r.length >= 8);
 
     items.push({
       id: row.externalKey,
@@ -408,7 +412,7 @@ export async function readPersistedListingsFromDb(): Promise<LiveListingItem[]> 
       durationMonths: row.durationMonths,
       stipend: row.stipend,
       descriptionSummary,
-      requirements,
+      requirements: cleanRequirements,
       url: row.canonicalUrl,
       source: (row.source as LiveListingItem['source']) || 'direct_ats',
       status: isClosed ? 'closed' : 'open',
@@ -463,6 +467,16 @@ export async function syncLiveListings(forceRefresh = false): Promise<LiveListin
         ...wwrJobs,
         ...simplifyJobs,
       ]);
+
+      // Fetch real JDs for stub listings missing descriptions & run AI verification pass
+      await enrichMissingDescriptionsFromUrls(12).catch((err) => {
+        console.warn('[LiveTracker:JDEnricher] Notice:', err?.message || err);
+        return 0;
+      });
+      await enrichAmbiguousJobsWithGemini(12).catch((err) => {
+        console.warn('[LiveTracker:AIVerifier] Notice:', err?.message || err);
+        return 0;
+      });
 
       lastFetchedAt = new Date();
       const persisted = await readPersistedListingsFromDb();

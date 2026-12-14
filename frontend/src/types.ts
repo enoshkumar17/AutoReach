@@ -247,3 +247,29 @@ export interface WhatsAppFeedResponse {
     totalUpdates: number;
   };
 }
+
+export interface CommunityMetrics {
+  uniqueUsers: number;
+  applyClicks: number;
+  markedAppliedCount: number;
+  totalReviews: number;
+  averageRating: number;
+}
+
+export interface StudentReviewItem {
+  id: number;
+  authorName: string;
+  authorBatch?: string | null;
+  rating: number;
+  title?: string | null;
+  comment: string;
+  createdAt: string;
+  isOwner: boolean;
+}
+
+export interface ReviewsResponse {
+  totalReviews: number;
+  averageRating: number;
+  breakdown: Record<number, number>;
+  reviews: StudentReviewItem[];
+}

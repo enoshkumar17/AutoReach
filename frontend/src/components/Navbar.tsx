@@ -19,6 +19,7 @@ export type TabType =
   | 'programs'
   | 'whatsapp'
   | 'about'
+  | 'reviews'
   | 'profile'
   | 'settings';
 
@@ -90,6 +91,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       ) : null,
     },
     { id: 'about', label: 'About' },
+    { id: 'reviews', label: 'Reviews' },
   ];
 
   const handleSelect = (tab: TabType) => {

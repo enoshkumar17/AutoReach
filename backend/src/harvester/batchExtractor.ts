@@ -1,5 +1,6 @@
 import type { HarvestedJob } from './types.js';
 import { prisma } from '../prisma.js';
+import { stripHtmlToText } from './utils.js';
 
 export interface AnalyzedJobMetadata {
   eligibleBatches: number[];
@@ -31,17 +32,18 @@ export function analyzeJobEligibility(input: {
   explicitDurationMonths?: number | null;
 }): AnalyzedJobMetadata {
   const title = input.title || '';
-  const body = input.descriptionText || '';
+  const body = stripHtmlToText(input.descriptionText || '');
   const combined = `${title}\n${body}`;
   const lower = combined.toLowerCase();
 
-  // 1. Explicit graduation year phrases (e.g., "graduating in 2028", "Class of 2027/2028", "2028 batch")
+  // 1. Explicit graduation year phrases (supports "2026 and 2027", "2027/2028", "Class of 2027 or 2028", etc.)
   const explicitGradYears = new Set<number>();
+  const yearList = '202[5-9](?:\\s*(?:[/,&-]|\\bor\\b|\\band\\b|\\bto\\b)\\s*202[5-9]){0,3}';
   const gradPatterns: RegExp[] = [
-    /(?:class|batch(?:es)?|cohort)\s*(?:of\s*)?(202[5-9](?:\s*[/,&-]\s*|\s+or\s+|\s+and\s+)?(?:202[5-9])?(?:\s*[/,&-]\s*202[5-9])?)/gi,
-    /(?:graduat(?:e|ing|ion)|pass\s*out|passout|completing)[^.\n]{0,45}?(202[5-9](?:\s*[/,&-]\s*202[5-9])?)/gi,
-    /(202[5-9](?:\s*[/,&-]\s*202[5-9])?)\s*(?:batch|pass\s*out|passout|graduates?|graduating|cohort)/gi,
-    /expected\s+(?:completion|degree|graduation)[^.\n]{0,45}?(202[5-9])/gi,
+    new RegExp(`(?:class|batch(?:es)?|cohort)\\s*(?:of\\s*)?(${yearList})`, 'gi'),
+    new RegExp(`(?:graduat(?:e|ing|ion)|pass\\s*out|passout|completing)[^.\\n]{0,55}?(${yearList})`, 'gi'),
+    new RegExp(`(${yearList})\\s*(?:batch|pass\\s*out|passout|graduates?|graduating|cohort)`, 'gi'),
+    new RegExp(`expected\\s+(?:completion|degree|graduation)[^.\\n]{0,55}?(${yearList})`, 'gi'),
   ];
 
   for (const rx of gradPatterns) {
@@ -54,7 +56,7 @@ export function analyzeJobEligibility(input: {
     }
   }
 
-  // Also check bare title year when coupled with "Batch" or "New Grad" or "Passout"
+  // Fallback to explicit upstream metadata only when JD/title lacked explicit graduation years
   if (explicitGradYears.size === 0 && Array.isArray(input.explicitBatches) && input.explicitBatches.length > 0) {
     for (const yr of input.explicitBatches) {
       if (VALID_BATCH_YEARS.has(yr)) explicitGradYears.add(yr);
@@ -70,7 +72,7 @@ export function analyzeJobEligibility(input: {
     batchConfidence = 'jd_explicit';
     batchEvidence = `Mentioned in posting: ${eligibleBatches.join(', ')} batch`;
   } else {
-    // 2. Academic cohort & work-term rules calibrated for current hiring cycle (2026–2027)
+    // 2. Academic cohort & work-term rules calibrated for December 2026
     const inferred = new Set<number>();
     const reasons: string[] = [];
 
@@ -92,7 +94,9 @@ export function analyzeJobEligibility(input: {
       reasons.push('2nd year / Sophomore -> 2028–2029');
     }
 
-    // Check explicit internship term years (Summer 2027 = pre-final students graduating in 2028; Jan-Jun 2027 = 2027 batch)
+    const hasExplicitSeason2027 = /\b(summer\s*2027|2027\s*summer|spring\s*2027|winter\s*2027|jan(?:uary)?\s*[-–to]+\s*jun(?:e)?\s*2027|jan\s*2027)\b/i.test(lower);
+
+    // Check explicit internship term years cleanly without conflicting fallback
     if (/\b(summer\s*2027|2027\s*summer)\b/i.test(lower)) {
       inferred.add(2028);
       if (/\b(masters|ms|m\.tech|phd)\b/i.test(lower)) inferred.add(2027);
@@ -104,9 +108,9 @@ export function analyzeJobEligibility(input: {
     }
     if (/\b(jan(?:uary)?\s*[-–to]+\s*jun(?:e)?\s*2027|spring\s*2027|winter\s*2027|jan\s*2027)\b/i.test(lower)) {
       inferred.add(2027);
-      reasons.push('Jan–Jun 2027 6-mo window -> 2027 batch');
+      reasons.push('Jan–Jun / Spring / Winter 2027 -> 2027 batch');
     }
-    if (/\b2027\s+intern\b/i.test(title.toLowerCase())) {
+    if (!hasExplicitSeason2027 && /\b2027\s+intern\b/i.test(title.toLowerCase())) {
       inferred.add(2027);
       inferred.add(2028);
       reasons.push('2027 Internship -> 2027 & 2028 batches');
@@ -237,41 +241,55 @@ export function analyzeJobEligibility(input: {
  * Selective Gemini verification pass ONLY for newly discovered jobs that lacked explicit graduation years in Stage 1.
  * Caches results directly into HarvestedJob in Neon PostgreSQL so each job is parsed at most once.
  */
-export async function enrichAmbiguousJobsWithGemini(limitPerRun = 6): Promise<number> {
+export async function enrichAmbiguousJobsWithGemini(limitPerRun = 10): Promise<number> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return 0;
 
   const candidates = await prisma.harvestedJob.findMany({
     where: {
       status: 'open',
-      batchConfidence: { in: ['role_standard', 'term_inferred'] },
+      batchConfidence: { not: 'ai_verified' },
       descriptionText: { not: null },
     },
     orderBy: { firstSeenAt: 'desc' },
     take: limitPerRun,
   });
 
-  const valid = candidates.filter((c) => (c.descriptionText || '').length >= 140);
+  const valid = candidates.filter((c) => stripHtmlToText(c.descriptionText).length >= 120);
   if (valid.length === 0) return 0;
 
   let updatedCount = 0;
 
   for (const job of valid) {
-    const prompt = `Read this official job posting and extract exact student batch eligibility as JSON.
-Current date: December 2026 (Spring/Summer 2026 graduates are batch 2026 freshers; 2027 graduates are final year; pre-final 3rd-year students graduating in 2028 applying for Summer 2027 internships are batch 2028).
+    const cleanJd = stripHtmlToText(job.descriptionText || '');
+    const prompt = `You are verifying an official tech job/internship posting for Indian students.
+Current date: December 2026.
+Graduation batch definitions in India:
+- Batch 2026: Already graduated in 2026 (New Grad / 0-1 yr freshers)
+- Batch 2027: Currently 4th / final year B.Tech/BE/M.Tech (graduating May/June 2027; eligible for Jan–Jun 2027 6-month internships & 2027 New Grad FTE)
+- Batch 2028: Currently 3rd / pre-final year (graduating May/June 2028; eligible for Summer 2027 internships & off-cycle internships explicitly accepting 2028)
+- Batch 2029: Currently 2nd year (graduating 2029; sophomore/2nd-year fellowships)
+
+IMPORTANT STRICTNESS RULES:
+1. Do NOT invent 2028 if the JD explicitly says "Final year", "2027 graduates", "Jan–Jun 2027", "Class of 2027", or "FTE starting 2027".
+2. Do NOT omit 2026 if the JD says "2026 and 2027 graduates".
+3. Do NOT omit 2028 if the JD says "Summer 2027 intern", "Pre-final year", "penultimate year", or "graduating in 2028".
+4. Set "isActuallySenior": true if the role requires >= 2 years of full-time post-graduation industry experience OR is a non-tech HR/sales/retail/real-estate role.
 
 Company: ${job.company}
 Title: ${job.title}
 Locations: ${job.locationsJson}
-Description excerpt:
-${(job.descriptionText || '').slice(0, 2500)}
+Job Description:
+${cleanJd.slice(0, 3200)}
 
 Return ONLY valid JSON:
 {
-  "eligibleBatches": [2027, 2028],
-  "evidence": "short phrase from JD or role type explaining why",
+  "eligibleBatches": [2027],
+  "evidence": "exact short basis from JD (e.g. 'Requires graduating in 2027 / Final year B.Tech')",
   "degreeRequired": "concise degree string",
   "durationMonths": 3 or 6 or null,
+  "stipend": "exact compensation from JD or null",
+  "requirements": ["req 1", "req 2", "req 3"],
   "maxYoe": 0 or 1 or 2,
   "isActuallySenior": false
 }`;
@@ -284,9 +302,9 @@ Return ONLY valid JSON:
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' },
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
           }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(9000),
         }
       );
 
@@ -296,10 +314,18 @@ Return ONLY valid JSON:
       if (!rawText) continue;
 
       const parsed = JSON.parse(rawText);
-      if (parsed.isActuallySenior === true || (typeof parsed.maxYoe === 'number' && parsed.maxYoe >= 3 && !job.title.toLowerCase().includes('intern'))) {
+      if (
+        parsed.isActuallySenior === true ||
+        (typeof parsed.maxYoe === 'number' && parsed.maxYoe >= 2 && !/\bintern\b/i.test(job.title))
+      ) {
         await prisma.harvestedJob.update({
           where: { id: job.id },
-          data: { status: 'closed', closedAt: new Date(), batchConfidence: 'ai_verified', batchEvidence: 'Filtered: requires experienced hire' },
+          data: {
+            status: 'closed',
+            closedAt: new Date(),
+            batchConfidence: 'ai_verified',
+            batchEvidence: 'Filtered: requires experienced hire or non-tech profile',
+          },
         });
         updatedCount++;
         continue;
@@ -310,13 +336,30 @@ Return ONLY valid JSON:
         : [];
 
       if (batches.length > 0) {
+        const cleanReqs = Array.isArray(parsed.requirements)
+          ? parsed.requirements
+              .filter((r: any) => typeof r === 'string' && r.trim().length > 8)
+              .map((r: string) => stripHtmlToText(r).slice(0, 180))
+              .slice(0, 3)
+          : [];
+
         await prisma.harvestedJob.update({
           where: { id: job.id },
           data: {
+            descriptionText: cleanJd.slice(0, 12000),
             eligibleBatchesJson: JSON.stringify(Array.from(new Set(batches)).sort((a: any, b: any) => a - b)),
             batchConfidence: 'ai_verified',
-            batchEvidence: typeof parsed.evidence === 'string' ? parsed.evidence.slice(0, 140) : 'Verified from job description',
-            ...(typeof parsed.degreeRequired === 'string' && parsed.degreeRequired ? { degreeRequired: parsed.degreeRequired.slice(0, 120) } : {}),
+            batchEvidence:
+              typeof parsed.evidence === 'string' && parsed.evidence.trim()
+                ? parsed.evidence.trim().slice(0, 150)
+                : 'Verified from full job description',
+            ...(cleanReqs.length > 0 ? { requirementsJson: JSON.stringify(cleanReqs) } : {}),
+            ...(typeof parsed.degreeRequired === 'string' && parsed.degreeRequired
+              ? { degreeRequired: parsed.degreeRequired.slice(0, 120) }
+              : {}),
+            ...(typeof parsed.stipend === 'string' && parsed.stipend.trim() && parsed.stipend !== 'null'
+              ? { stipend: parsed.stipend.trim().slice(0, 80) }
+              : {}),
             ...(typeof parsed.durationMonths === 'number' ? { durationMonths: parsed.durationMonths } : {}),
             ...(typeof parsed.maxYoe === 'number' ? { maxYoe: parsed.maxYoe } : {}),
           },

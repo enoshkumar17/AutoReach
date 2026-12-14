@@ -20,6 +20,7 @@ import {
   apiAddWhatsAppChannel,
   apiDeleteWhatsAppChannel,
   apiIngestWhatsAppPost,
+  apiTrackApplyClick,
 } from '../api';
 import type { WhatsAppChannelItem, WhatsAppFeedResponse, WhatsAppUpdateItem } from '../types';
 
@@ -601,6 +602,7 @@ export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
                         href={item.applyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => apiTrackApplyClick()}
                         className="h-9 px-3.5 rounded-lg bg-[#141210] hover:bg-zinc-800 text-white text-[13px] font-medium inline-flex items-center gap-1.5"
                       >
                         <Link2 className="w-3.5 h-3.5" />

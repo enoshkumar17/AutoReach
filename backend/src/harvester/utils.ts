@@ -23,16 +23,8 @@ export async function paceHost(hostKey: string, minIntervalMs: number): Promise<
  */
 export function stripHtmlToText(input?: string | null): string {
   if (!input) return '';
+  // Decode HTML entities FIRST because feeds like Greenhouse double-encode tags (&lt;div&gt;)
   let text = input
-    .replace(/<\s*br\s*\/?>/gi, '\n')
-    .replace(/<\s*\/(p|div|h[1-6]|tr)\s*>/gi, '\n')
-    .replace(/<\s*li[^>]*>/gi, '\n• ')
-    .replace(/<\s*\/li\s*>/gi, '\n')
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ');
-
-  text = text
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
@@ -42,6 +34,16 @@ export function stripHtmlToText(input?: string | null): string {
     .replace(/&ndash;|&mdash;/gi, '–')
     .replace(/&#(\d+);/g, (_m, dec) => String.fromCharCode(Number(dec) || 32))
     .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => String.fromCharCode(parseInt(hex, 16) || 32));
+
+  text = text
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<\s*br\s*\/?>/gi, '\n')
+    .replace(/<\s*\/(p|div|h[1-6]|tr)\s*>/gi, '\n')
+    .replace(/<\s*li[^>]*>/gi, '\n• ')
+    .replace(/<\s*\/li\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ');
 
   return text
     .replace(/[ \t\r]+/g, ' ')

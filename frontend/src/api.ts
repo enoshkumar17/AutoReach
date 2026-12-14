@@ -275,3 +275,39 @@ export async function apiIngestWhatsAppPost(payload: { channelId?: number; rawTe
   if (!res.ok) throw new Error(data.error || 'Failed to extract post');
   return data;
 }
+
+export async function apiGetCommunityMetrics() {
+  const res = await fetch('/api/community/metrics');
+  if (!res.ok) throw new Error('Failed to load usage metrics');
+  return res.json();
+}
+
+export async function apiTrackApplyClick(): Promise<void> {
+  try {
+    await fetch('/api/community/track-apply', { method: 'POST', keepalive: true });
+  } catch (_) {}
+}
+
+export async function apiGetReviews() {
+  const res = await fetch('/api/community/reviews');
+  if (!res.ok) throw new Error('Failed to load reviews');
+  return res.json();
+}
+
+export async function apiCreateReview(payload: { rating: number; title?: string; comment: string }) {
+  const res = await fetch('/api/community/reviews', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to submit review');
+  return data;
+}
+
+export async function apiDeleteReview(id: number) {
+  const res = await fetch(`/api/community/reviews/${id}`, { method: 'DELETE' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to delete review');
+  return data;
+}
