@@ -79,10 +79,12 @@ function formatSourceLabel(item: LiveListingItem): string {
     weworkremotely: 'We Work Remotely',
     simplify: 'Simplify Feed',
     tracker: 'India Tracker',
+    whatsapp: 'WhatsApp Channel',
   };
   if (item.provider && providerMap[item.provider]) {
     return providerMap[item.provider];
   }
+  if (item.source === 'whatsapp') return 'WhatsApp Channel';
   return item.source === 'direct_ats' ? 'Direct ATS' : 'Official Portal';
 }
 
@@ -280,8 +282,73 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   }, [liveListings, archivedIdSet, appliedIdSet]);
 
   const appliedListings = useMemo(() => {
-    return liveListings.filter((item) => appliedIdSet.has(item.id));
-  }, [liveListings, appliedIdSet]);
+    const matched = liveListings.filter((item) => appliedIdSet.has(item.id));
+    const matchedIds = new Set(matched.map((item) => item.id));
+
+    const extraApplied: LiveListingItem[] = [];
+    for (const id of appliedIds) {
+      if (matchedIds.has(id)) continue;
+      const meta: any = appliedMetadata?.[id];
+      if (!meta || (!meta.company && !meta.title)) continue;
+
+      const postedIso = meta.postedAt || meta.appliedAt || new Date().toISOString();
+      const cat: LiveListingItem['category'] =
+        meta.category === 'data_ml' ||
+        meta.category === 'quant' ||
+        meta.category === 'hardware' ||
+        meta.category === 'product'
+          ? meta.category
+          : 'swe';
+      const roleType: LiveListingItem['roleType'] =
+        meta.roleType === 'Summer Intern' ||
+        meta.roleType === '6-Month Intern' ||
+        meta.roleType === 'PPO / Full-Time'
+          ? meta.roleType
+          : 'Internship';
+
+      extraApplied.push({
+        id,
+        company: meta.company || 'Company',
+        companySlug: String(meta.company || 'company')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, ''),
+        provider: meta.source === 'whatsapp' ? 'whatsapp' : undefined,
+        title: meta.title || 'Applied Role',
+        category: cat,
+        categoryLabel: meta.source === 'whatsapp' ? 'WhatsApp Drop' : 'Software Engineering',
+        roleType,
+        locations: Array.isArray(meta.locations) && meta.locations.length > 0 ? meta.locations : ['India / Remote'],
+        datePosted: postedIso.split('T')[0],
+        postedAgoLabel: meta.channelName ? `Via ${meta.channelName}` : 'Saved',
+        hoursOld: 0,
+        daysOld: 0,
+        isUrgentFresh: false,
+        deadline: 'Applied',
+        eligibleBatches:
+          Array.isArray(meta.eligibleBatches) && meta.eligibleBatches.length > 0
+            ? meta.eligibleBatches
+            : [2027, 2028],
+        eligibleBatchesLabel: (
+          Array.isArray(meta.eligibleBatches) && meta.eligibleBatches.length > 0
+            ? meta.eligibleBatches
+            : [2027, 2028]
+        )
+          .map((b: number) => `Batch ${b}`)
+          .join(', '),
+        batchConfidence: 'jd_explicit',
+        batchEvidence: meta.channelName ? `Marked applied from WhatsApp channel (${meta.channelName})` : undefined,
+        degreeRequired: 'See original posting',
+        durationMonths: null,
+        stipend: meta.stipend || 'Not disclosed',
+        descriptionSummary: meta.descriptionSummary || undefined,
+        url: meta.url || '#',
+        source: meta.source === 'whatsapp' ? 'whatsapp' : 'official_feed',
+        status: 'open',
+      });
+    }
+
+    return [...extraApplied, ...matched];
+  }, [liveListings, appliedIdSet, appliedIds, appliedMetadata]);
 
   const archivedListings = useMemo(() => {
     return liveListings.filter((item) => item.status === 'open' && archivedIdSet.has(item.id));

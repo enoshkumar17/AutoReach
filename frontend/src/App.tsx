@@ -796,6 +796,12 @@ export default function App() {
         {activeTab === 'whatsapp' && (
           <WhatsAppUpdates
             onSelectCompanyForPitch={handleSelectCompanyForPitch}
+            userId={user?.id}
+            syncedAppliedIds={user ? userSyncState.openingApplied : undefined}
+            onSyncApplied={(itemKey, active, metadata) =>
+              handleSyncItemState('opening_applied', itemKey, active, metadata)
+            }
+            onApplicationLogged={loadInitialData}
           />
         )}
 

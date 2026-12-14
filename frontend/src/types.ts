@@ -162,7 +162,7 @@ export interface LiveListingItem {
   descriptionSummary?: string;
   requirements?: string[];
   url: string;
-  source: 'direct_ats' | 'workday' | 'remote_feed' | 'official_feed';
+  source: 'direct_ats' | 'workday' | 'remote_feed' | 'official_feed' | 'whatsapp';
   status: 'open' | 'closed';
   closedAt?: string | null;
   closedAgoLabel?: string | null;

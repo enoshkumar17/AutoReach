@@ -12,6 +12,7 @@ import {
   X,
   Clock,
   CheckCircle2,
+  CheckCheck,
   Link2,
 } from 'lucide-react';
 import {
@@ -26,6 +27,10 @@ import type { WhatsAppChannelItem, WhatsAppFeedResponse, WhatsAppUpdateItem } fr
 
 interface WhatsAppUpdatesProps {
   onSelectCompanyForPitch: (companyName: string, role: string) => void;
+  userId?: string;
+  syncedAppliedIds?: string[];
+  onSyncApplied?: (itemKey: string, active: boolean, metadata?: Record<string, any>) => void;
+  onApplicationLogged?: () => void;
 }
 
 function getChannelInitials(name: string): string {
@@ -50,12 +55,92 @@ function formatRelativeDate(iso: string): string {
 
 export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
   onSelectCompanyForPitch,
+  userId,
+  syncedAppliedIds,
+  onSyncApplied,
+  onApplicationLogged,
 }) => {
   const [feed, setFeed] = useState<WhatsAppFeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [localAppliedIds, setLocalAppliedIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('autoreach_applied_listings');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const appliedSet = useMemo(
+    () => new Set(syncedAppliedIds !== undefined ? syncedAppliedIds : localAppliedIds),
+    [syncedAppliedIds, localAppliedIds]
+  );
+
+  const handleToggleApplied = async (item: WhatsAppUpdateItem) => {
+    const itemKey = `whatsapp:${item.id}`;
+    const alreadyApplied = appliedSet.has(itemKey);
+
+    if (alreadyApplied) {
+      setLocalAppliedIds((prev) => prev.filter((id) => id !== itemKey));
+      onSyncApplied?.(itemKey, false);
+      setStatusNotice(`Removed "${item.company} — ${item.title}" from Openings Applied list.`);
+      return;
+    }
+
+    const meta = {
+      appliedAt: new Date().toISOString(),
+      company: item.company,
+      title: item.title,
+      url: item.applyUrl || item.sourceUrl || item.channelUrl,
+      locations: item.location ? [item.location] : ['India / Remote'],
+      eligibleBatches: item.eligibleBatches,
+      roleType: item.roleType,
+      category: item.category,
+      stipend: item.stipend || 'Not disclosed in post',
+      channelName: item.channelName,
+      descriptionSummary: item.extractedSummary,
+      source: 'whatsapp',
+      postedAt: item.postedAt,
+    };
+
+    setLocalAppliedIds((prev) => {
+      const next = Array.from(new Set([...prev, itemKey]));
+      try {
+        localStorage.setItem('autoreach_applied_listings', JSON.stringify(next));
+        const rawMeta = localStorage.getItem('autoreach_applied_meta');
+        const parsedMeta = rawMeta ? JSON.parse(rawMeta) : {};
+        parsedMeta[itemKey] = meta;
+        localStorage.setItem('autoreach_applied_meta', JSON.stringify(parsedMeta));
+      } catch {}
+      return next;
+    });
+
+    onSyncApplied?.(itemKey, true, meta);
+
+    if (userId) {
+      try {
+        await fetch('/api/applications/log-manual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            companyName: item.company,
+            role: item.title,
+            recipientEmail: `careers@${item.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`,
+            emailSubject: `Application: ${item.title} at ${item.company}`,
+            emailBody: `Applied via WhatsApp channel (${item.channelName}): ${meta.url}`,
+            jobType: item.roleType,
+            sourceType: 'PORTAL',
+          }),
+        });
+        onApplicationLogged?.();
+      } catch {}
+    }
+
+    setStatusNotice(`Marked "${item.company} — ${item.title}" as Applied! Added to Openings → Applied.`);
+  };
 
   // Filters
   const [selectedChannelId, setSelectedChannelId] = useState<number | 'all'>('all');
@@ -610,6 +695,17 @@ export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
                         <ExternalLink className="w-3 h-3 opacity-80" />
                       </a>
                     )}
+                    <button
+                      onClick={() => handleToggleApplied(item)}
+                      className={`h-9 px-3 rounded-lg border text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                        appliedSet.has(`whatsapp:${item.id}`)
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                          : 'border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800'
+                      }`}
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      <span>{appliedSet.has(`whatsapp:${item.id}`) ? 'Applied' : 'Mark applied'}</span>
+                    </button>
                     <button
                       onClick={() => onSelectCompanyForPitch(item.company, item.title)}
                       className="h-9 px-3 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-[13px] font-medium text-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
