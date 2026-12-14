@@ -120,7 +120,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
       </header>
 
       {/* Live Platform Usage & Student Reach */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3.5">
         <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
           <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
             <span>Students signed up</span>
@@ -140,7 +140,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
             {metrics ? metrics.applyClicks : '—'}
           </div>
-          <p className="text-[11.5px] text-zinc-500 mt-0.5">Portal visits tracked</p>
+          <p className="text-[11.5px] text-zinc-500 mt-0.5">Unique company clicks</p>
         </div>
 
         <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
@@ -154,9 +154,20 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <p className="text-[11.5px] text-zinc-500 mt-0.5">Tracked submissions</p>
         </div>
 
+        <div className="bg-white border border-zinc-200 rounded-[14px] p-4">
+          <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
+            <span>Recruiters emailed</span>
+            <Mail className="w-3.5 h-3.5 text-[#B45309]" />
+          </div>
+          <div className="text-[24px] font-bold tracking-tight text-zinc-950 tabular-nums">
+            {metrics ? metrics.recruiterEmailsSent : '—'}
+          </div>
+          <p className="text-[11.5px] text-zinc-500 mt-0.5">Cold outreach emails sent</p>
+        </div>
+
         <div
           onClick={() => onNavigate('reviews')}
-          className="bg-white border border-zinc-200 hover:border-zinc-300 rounded-[14px] p-4 cursor-pointer transition-colors"
+          className="col-span-2 md:col-span-1 bg-white border border-zinc-200 hover:border-zinc-300 rounded-[14px] p-4 cursor-pointer transition-colors"
         >
           <div className="flex items-center justify-between text-zinc-500 text-xs font-medium mb-1">
             <span>Student rating</span>

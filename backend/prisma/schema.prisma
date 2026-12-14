@@ -242,6 +242,17 @@ model SiteMetric {
   updatedAt DateTime @updatedAt
 }
 
+model ApplyClick {
+  id         Int      @id @default(autoincrement())
+  visitorKey String
+  companyKey String
+  listingKey String?
+  createdAt  DateTime @default(now())
+
+  @@unique([visitorKey, companyKey])
+  @@index([companyKey])
+}
+
 model Review {
   id          Int      @id @default(autoincrement())
   userId      String?

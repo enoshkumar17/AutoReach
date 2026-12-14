@@ -52,17 +52,27 @@ router.post('/analyze-spam', (req: Request, res: Response) => {
   }
 });
 
-// GET /api/applications - list & statistics scoped to authenticated user
+// GET /api/applications - list & statistics scoped to authenticated user (cold outreach emails only)
 router.get('/', async (req: Request, res: Response) => {
   try {
     const userId = req.userId!;
     const applications = await prisma.application.findMany({
-      where: { userId },
+      where: {
+        userId,
+        sourceType: { not: 'PORTAL' },
+      },
       orderBy: { createdAt: 'desc' },
     });
 
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const sentTodayCount = applications.filter((a) => a.sentAt && new Date(a.sentAt) >= oneDayAgo).length;
+    const sentTodayCount = applications.filter(
+      (a) =>
+        a.sourceType !== 'PORTAL' &&
+        a.status !== 'DRAFT' &&
+        a.status !== 'FAILED' &&
+        a.sentAt &&
+        new Date(a.sentAt) >= oneDayAgo
+    ).length;
     const quotaInfo = {
       sentToday: sentTodayCount,
       dailySafeLimit: DAILY_SAFE_EMAIL_LIMIT,
@@ -124,11 +134,13 @@ router.post('/send', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Invalid recipient email format.' });
     }
 
-    // Security & Deliverability Guard: Daily Quota Protection (50/day max per user)
+    // Security & Deliverability Guard: Daily Quota Protection (50/day max per user, excludes portal marks)
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const sentToday = await prisma.application.count({
       where: {
         userId,
+        sourceType: { not: 'PORTAL' },
+        status: { notIn: ['DRAFT', 'FAILED'] },
         sentAt: { gte: oneDayAgo },
       },
     });
@@ -226,8 +238,8 @@ router.post('/log-manual', async (req: Request, res: Response) => {
         emailBody,
         matchedProjects: Array.isArray(matchedProjects) ? matchedProjects.join(', ') : matchedProjects,
         sourceType: sourceType || 'TEXT',
-        sentAt: new Date(),
-        notes: 'Dispatched via 1-click Gmail Web compose',
+        sentAt: sourceType === 'PORTAL' ? null : new Date(),
+        notes: sourceType === 'PORTAL' ? 'Marked applied on official portal' : 'Dispatched via 1-click Gmail Web compose',
       },
     });
 

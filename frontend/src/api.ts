@@ -282,9 +282,17 @@ export async function apiGetCommunityMetrics() {
   return res.json();
 }
 
-export async function apiTrackApplyClick(): Promise<void> {
+export async function apiTrackApplyClick(payload: {
+  company: string;
+  listingId?: string;
+}): Promise<void> {
   try {
-    await fetch('/api/community/track-apply', { method: 'POST', keepalive: true });
+    await fetch('/api/community/track-apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    });
   } catch (_) {}
 }
 

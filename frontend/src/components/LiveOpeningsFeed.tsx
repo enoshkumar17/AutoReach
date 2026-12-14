@@ -119,7 +119,6 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
   onListingsSynced,
   initialListings = [],
   quotaInfo = null,
-  onApplicationLogged,
   initialSearchQuery = '',
   syncedArchivedIds,
   syncedAppliedIds,
@@ -439,25 +438,6 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
 
     onSyncItemState?.('opening_applied', listing.id, true, meta);
     if (wasArchived) onSyncItemState?.('opening_archived', listing.id, false);
-
-    if (userId) {
-      try {
-        await fetch('/api/applications/log-manual', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            companyName: listing.company,
-            role: listing.title,
-            recipientEmail: `careers@${listing.companySlug || 'ats-portal'}.com`,
-            emailSubject: `Application: ${listing.title} at ${listing.company}`,
-            emailBody: `Applied via official ATS careers portal: ${listing.url}`,
-            jobType: listing.roleType,
-            sourceType: 'PORTAL',
-          }),
-        });
-        onApplicationLogged?.();
-      } catch {}
-    }
 
     setToast({
       message: `Marked ${listing.company} as Applied!`,
@@ -824,7 +804,9 @@ export const LiveOpeningsFeed: React.FC<LiveOpeningsFeedProps> = ({
             <div className="flex items-center gap-2.5 mb-5">
               <button
                 onClick={() => {
-                  apiTrackApplyClick();
+                  if (!appliedIdSet.has(selectedJob.id)) {
+                    apiTrackApplyClick({ company: selectedJob.company, listingId: selectedJob.id });
+                  }
                   window.open(selectedJob.url, '_blank', 'noopener,noreferrer');
                 }}
                 className="flex-1 h-[46px] rounded-[7px] bg-[#F5B400] hover:bg-[#E5A700] text-[#18181B] font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-1.5"

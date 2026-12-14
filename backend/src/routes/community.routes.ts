@@ -1,9 +1,18 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma.js';
 import { authMiddleware, JWT_SECRET, TokenPayload } from '../middleware/auth.js';
 
 const router = Router();
+
+function normalizeCompanyKey(company?: string | null): string {
+  return (company || '')
+    .toLowerCase()
+    .replace(/\b(india|inc|llc|ltd|pvt|private|limited|technologies|tech)\b/gi, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+}
 
 function getOptionalUserId(req: Request): string | null {
   const authHeader = req.headers.authorization;
@@ -53,20 +62,28 @@ async function getReviewsPayload(viewerUserId: string | null) {
 // GET /api/community/metrics - live platform impact & usage counters persisted in PostgreSQL
 router.get('/metrics', async (_req: Request, res: Response) => {
   try {
-    const [uniqueUsers, applyMetric, markedAppliedCount, reviewAgg] = await Promise.all([
-      prisma.user.count(),
-      prisma.siteMetric.findUnique({ where: { key: 'apply_clicks' } }),
-      prisma.userItemState.count({ where: { category: 'opening_applied' } }),
-      prisma.review.aggregate({
-        _count: { id: true },
-        _avg: { rating: true },
-      }),
-    ]);
+    const [uniqueUsers, applyMetric, markedAppliedCount, recruiterEmailsSent, reviewAgg] =
+      await Promise.all([
+        prisma.user.count(),
+        prisma.siteMetric.findUnique({ where: { key: 'apply_clicks' } }),
+        prisma.userItemState.count({ where: { category: 'opening_applied' } }),
+        prisma.application.count({
+          where: {
+            sourceType: { not: 'PORTAL' },
+            status: { notIn: ['DRAFT', 'FAILED'] },
+          },
+        }),
+        prisma.review.aggregate({
+          _count: { id: true },
+          _avg: { rating: true },
+        }),
+      ]);
 
     res.json({
       uniqueUsers,
       applyClicks: applyMetric?.count || 0,
       markedAppliedCount,
+      recruiterEmailsSent,
       totalReviews: reviewAgg._count.id || 0,
       averageRating: reviewAgg._avg.rating ? Number(reviewAgg._avg.rating.toFixed(1)) : 0,
     });
@@ -76,16 +93,90 @@ router.get('/metrics', async (_req: Request, res: Response) => {
   }
 });
 
-// POST /api/community/track-apply - increments Apply link click counter cleanly
-router.post('/track-apply', async (_req: Request, res: Response) => {
+// POST /api/community/track-apply - increments Apply link click counter at most once per user per company, skipping already-applied companies
+router.post('/track-apply', async (req: Request, res: Response) => {
   try {
+    const { company, listingId } = req.body || {};
+    const companyKey = normalizeCompanyKey(typeof company === 'string' ? company : '');
+    const listingKey = typeof listingId === 'string' ? listingId.trim() : undefined;
+
+    const currentMetric = await prisma.siteMetric.findUnique({ where: { key: 'apply_clicks' } });
+    const currentCount = currentMetric?.count || 0;
+
+    if (!companyKey) {
+      return res.json({ incremented: false, reason: 'missing_company', applyClicks: currentCount });
+    }
+
+    const viewerUserId = getOptionalUserId(req);
+    const visitorKey = viewerUserId
+      ? `user:${viewerUserId}`
+      : `ip:${crypto.createHash('sha256').update(String(req.ip || 'anon')).digest('hex').slice(0, 20)}`;
+
+    // 1. If authenticated user already marked this listing OR this company as Applied, do NOT increment apply clicks
+    if (viewerUserId) {
+      const appliedRows = await prisma.userItemState.findMany({
+        where: { userId: viewerUserId, category: 'opening_applied' },
+        select: { itemKey: true, metadata: true },
+      });
+
+      const isAlreadyApplied = appliedRows.some((row) => {
+        if (listingKey && row.itemKey === listingKey) return true;
+        if (row.metadata) {
+          try {
+            const meta = JSON.parse(row.metadata);
+            if (normalizeCompanyKey(meta?.company) === companyKey) return true;
+          } catch {}
+        }
+        return false;
+      });
+
+      if (isAlreadyApplied) {
+        return res.json({
+          incremented: false,
+          reason: 'already_applied',
+          applyClicks: currentCount,
+        });
+      }
+    }
+
+    // 2. Deduplicate per (user/visitor, company) cleanly
+    const existingClick = await prisma.applyClick.findUnique({
+      where: { visitorKey_companyKey: { visitorKey, companyKey } },
+    });
+
+    if (existingClick) {
+      return res.json({
+        incremented: false,
+        reason: 'already_clicked_company',
+        applyClicks: currentCount,
+      });
+    }
+
+    await prisma.applyClick.create({
+      data: {
+        visitorKey,
+        companyKey,
+        listingKey: listingKey || null,
+      },
+    });
+
     const updated = await prisma.siteMetric.upsert({
       where: { key: 'apply_clicks' },
       update: { count: { increment: 1 } },
       create: { key: 'apply_clicks', count: 1 },
     });
-    res.json({ applyClicks: updated.count });
-  } catch {
+
+    return res.json({ incremented: true, applyClicks: updated.count });
+  } catch (err: any) {
+    // Handle concurrent unique constraint cleanly without double counting
+    if (err?.code === 'P2002') {
+      const currentMetric = await prisma.siteMetric.findUnique({ where: { key: 'apply_clicks' } });
+      return res.json({
+        incremented: false,
+        reason: 'already_clicked_company',
+        applyClicks: currentMetric?.count || 0,
+      });
+    }
     res.status(500).json({ error: 'Failed to record apply click.' });
   }
 });

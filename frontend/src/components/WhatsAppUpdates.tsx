@@ -55,10 +55,8 @@ function formatRelativeDate(iso: string): string {
 
 export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
   onSelectCompanyForPitch,
-  userId,
   syncedAppliedIds,
   onSyncApplied,
-  onApplicationLogged,
 }) => {
   const [feed, setFeed] = useState<WhatsAppFeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,25 +117,6 @@ export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
     });
 
     onSyncApplied?.(itemKey, true, meta);
-
-    if (userId) {
-      try {
-        await fetch('/api/applications/log-manual', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            companyName: item.company,
-            role: item.title,
-            recipientEmail: `careers@${item.company.toLowerCase().replace(/[^a-z0-9]/g, '') || 'company'}.com`,
-            emailSubject: `Application: ${item.title} at ${item.company}`,
-            emailBody: `Applied via WhatsApp channel (${item.channelName}): ${meta.url}`,
-            jobType: item.roleType,
-            sourceType: 'PORTAL',
-          }),
-        });
-        onApplicationLogged?.();
-      } catch {}
-    }
 
     setStatusNotice(`Marked "${item.company} — ${item.title}" as Applied! Added to Openings → Applied.`);
   };
@@ -687,7 +666,14 @@ export const WhatsAppUpdates: React.FC<WhatsAppUpdatesProps> = ({
                         href={item.applyUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => apiTrackApplyClick()}
+                        onClick={() => {
+                          if (!appliedSet.has(`whatsapp:${item.id}`)) {
+                            apiTrackApplyClick({
+                              company: item.company,
+                              listingId: `whatsapp:${item.id}`,
+                            });
+                          }
+                        }}
                         className="h-9 px-3.5 rounded-lg bg-[#141210] hover:bg-zinc-800 text-white text-[13px] font-medium inline-flex items-center gap-1.5"
                       >
                         <Link2 className="w-3.5 h-3.5" />

@@ -252,6 +252,7 @@ export interface CommunityMetrics {
   uniqueUsers: number;
   applyClicks: number;
   markedAppliedCount: number;
+  recruiterEmailsSent: number;
   totalReviews: number;
   averageRating: number;
 }
